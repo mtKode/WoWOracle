@@ -134,9 +134,10 @@ public sealed record ItemView(
         if (d.StackSize > 1) facts.Add(new Fact("Stack size", d.StackSize.ToString(Inv)));
 
         var sells = ItemText.Money(d.SellPrice);
-        if (sells.Length > 0) facts.Add(new Fact("Sells for", sells));
+        if (sells.Length > 0) facts.Add(new Fact("Sells to vendor for", sells));
+        // What a vendor charges: every item has one in the data, but it only means something when a vendor sells it.
         var costs = ItemText.Money(d.BuyPrice);
-        if (costs.Length > 0) facts.Add(new Fact("Vendor price", costs));
+        if (costs.Length > 0 && d.Sources.Any(s => s.Kind == "vendor")) facts.Add(new Fact("Buy from vendor", costs));
         var auction = AuctionPrices.Detail(d.Id);
         if (auction.Length > 0) facts.Add(new Fact("Auction house", auction));
 
