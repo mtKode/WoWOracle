@@ -125,6 +125,25 @@ public static class AuctionatorData
                 try { result[realm] = Decode(value); }
                 catch (Exception) { } // not the CBOR this reader knows
             }
+            else if (i < file.Length && file[i] == (byte)'{')
+            {
+                // A big realm in newer Auctionator: { "chunk", "chunk", … }, each chunk its own CBOR map of items.
+                var realm = Encoding.UTF8.GetString(key);
+                var merged = new Dictionary<int, AuctionPrice>();
+                i++;
+                while (i < file.Length)
+                {
+                    while (i < file.Length && file[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)',') i++;
+                    if (i >= file.Length || file[i] != (byte)'"') break;
+                    var (chunk, after) = LuaString(file, i);
+                    i = after;
+                    try { foreach (var (id, p) in Decode(chunk)) merged[id] = p; }
+                    catch (Exception) { } // not the CBOR this reader knows
+                }
+                while (i < file.Length && file[i] != (byte)'}') i++; // anything else in the table, then its brace
+                i++;
+                if (!realm.StartsWith("__", StringComparison.Ordinal) && merged.Count > 0) result[realm] = merged;
+            }
             else
             {
                 while (i < file.Length && file[i] != (byte)'\n') i++; // a number (__dbversion) or an older table format
