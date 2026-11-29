@@ -1403,6 +1403,25 @@ local function merchantItem(i)
     return id, price or 0, stack or 1, available or -1, extended and 1 or 0
 end
 
+-- What an item costs besides gold (tokens, marks, currencies): "2*Mark of Honor+1*Some Token", or "".
+local function merchantCost(i)
+    local a, _, c = try(GetMerchantItemCostInfo, i)
+    local count = tonumber(c) or tonumber(a) or 0 -- older clients return honor, arena points, item count
+    local parts = {}
+    for n = 1, count do
+        local _, value, link, currency = try(GetMerchantItemCostItem, i, n)
+        local name = currency
+        if (not name or name == "") and link then
+            name = (try(GetItemInfo, link)) or link:match("%[(.-)%]")
+        end
+        if name and name ~= "" and (tonumber(value) or 0) > 0 then
+            parts[#parts + 1] = ("%d*%s"):format(value, (name:gsub("[;+*=
+|]", " ")))
+        end
+    end
+    return table.concat(parts, "+")
+end
+
 local function vendorText(v)
     local lines = {
         "!WOWORACLE-VENDOR 1",
@@ -1422,16 +1441,23 @@ local function captureVendor()
     if kind ~= "npc" then return end
     local vendorKnown = isKnown("vendors", id)
     if vendorKnown == nil then return end
-    local items, worth = {}, vendorKnown == false
+    WoWOracleDB = WoWOracleDB or {}
+    WoWOracleDB.costsSeen = WoWOracleDB.costsSeen or {}
+    local items, worth, costs = {}, vendorKnown == false, false
     for i = 1, (try(GetMerchantNumItems)) or 0 do
         local itemId, price, stack, available, extended = merchantItem(i)
         if itemId then
             noteItem(itemId)
-            items[#items + 1] = ("%d;%d;%d;%d;%d"):format(itemId, price, stack, available, extended)
+            local cost = extended == 1 and merchantCost(i) or ""
+            if cost ~= "" then costs = true end
+            items[#items + 1] = ("%d;%d;%d;%d;%d;%s"):format(itemId, price, stack, available, extended, cost)
             if isKnown("sourced", itemId) == false then worth = true end
         end
     end
+    -- A known vendor that sells for tokens is saved once more, so the app learns what it costs.
+    if costs and not WoWOracleDB.costsSeen[id] then worth = true end
     if not worth or #items == 0 then return end
+    if costs then WoWOracleDB.costsSeen[id] = true end
     local zone, x, y = playerPlace()
     local v = { id = id, name = UnitName("npc") or "", zone = zone, x = x, y = y, items = items, time = time() }
     v.text = vendorText(v)

@@ -243,6 +243,21 @@ public sealed class SeenWorldStore(string userDatabasePath)
             var added = b.Items.Select(i => SeenBlock.Int(i.Split(';')[0])).Distinct().Count(item => AddSource(item, "vendor", id, 100));
             if (added > 0) { vendors++; vendorItems += added; }
         }
+
+        // What each seen vendor charges (gold for a stack, and tokens or currencies), rebuilt every run.
+        Run("""
+            CREATE TABLE IF NOT EXISTS vendor_prices (npc_id INTEGER NOT NULL, item_id INTEGER NOT NULL, money INTEGER NOT NULL,
+                stack INTEGER NOT NULL, extended INTEGER NOT NULL, cost TEXT NOT NULL, PRIMARY KEY (npc_id, item_id))
+            """);
+        Run("DELETE FROM vendor_prices");
+        foreach (var b in blocks.Where(b => b.Kind == "vendor"))
+            foreach (var line in b.Items)
+            {
+                var p = line.Split(';');
+                if (p.Length < 5 || SeenBlock.Int(p[0]) <= 0) continue;
+                Run("INSERT OR REPLACE INTO vendor_prices VALUES ($n, $i, $m, $s, $e, $c)", ("$n", b.GetInt("id")), ("$i", SeenBlock.Int(p[0])),
+                    ("$m", SeenBlock.Int(p[1])), ("$s", Math.Max(1, SeenBlock.Int(p[2]))), ("$e", SeenBlock.Int(p[4])), ("$c", p.Length > 5 ? p[5].Trim() : ""));
+            }
         foreach (var b in blocks.Where(b => b.Kind == "loot"))
         {
             var source = b.Get("source").Split(';', 3);

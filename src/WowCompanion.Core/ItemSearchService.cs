@@ -245,11 +245,40 @@ public sealed class ItemSearchService(string databasePath)
         return $"{zone} ({x.ToString("0.#", inv)}, {y.ToString("0.#", inv)})";
     }
 
+    /// <summary>
+    /// "1g 20c", "3 × Mark of Honor", "5s for 5": what the vendor charged when the addon saw it, else the item's buy
+    /// price from the downloaded data (columns 19-24 of ReadSources).
+    /// </summary>
+    private static string VendorPrice(SqliteDataReader r)
+    {
+        var parts = new List<string>();
+        if (r.GetBoolean(19))
+        {
+            var (money, stack, extended, cost) = (r.GetInt64(20), r.GetInt32(21), r.GetInt32(22) != 0, r.GetString(23));
+            if (money > 0) parts.Add(ItemText.Money(money) + (stack > 1 ? $" for {stack}" : ""));
+            foreach (var c in cost.Split('+', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var star = c.IndexOf('*');
+                parts.Add(star > 0 ? $"{c[..star]} × {c[(star + 1)..].Trim()}" : c.Trim());
+            }
+            if (extended && cost.Length == 0) parts.Add("tokens (open the vendor in game again to see which)");
+        }
+        else if (!r.IsDBNull(24) && r.GetInt64(24) > 0) parts.Add(ItemText.Money(r.GetInt64(24)));
+        return string.Join(" + ", parts);
+    }
+
     private static List<ItemSource> ReadSources(SqliteConnection connection, int itemId)
     {
         var result = new List<ItemSource>();
+        var prices = "vendor_prices";
+        // Prices the addon saw at vendors (seen data, not in every game database).
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vendor_prices'";
+            if (check.ExecuteScalar() is null) prices = "SELECT NULL AS npc_id, NULL AS item_id, 0 AS money, 1 AS stack, 0 AS extended, '' AS cost";
+        }
         using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT s.kind, s.ref_id, s.chance,
                    CASE WHEN s.kind IN ('drop', 'pickpocket', 'skinning', 'vendor') THEN COALESCE(n.name, 'NPC ' || s.ref_id)
                         WHEN s.kind = 'object' THEN COALESCE(o.name, 'Object ' || s.ref_id)
@@ -261,8 +290,11 @@ public sealed class ItemSearchService(string databasePath)
                    COALESCE(nm.name, om.name, ''),
                    COALESCE(q.level, 0), COALESCE(qa.name, ''), COALESCE(q.giver, ''), COALESCE(ci.quality, 1),
                    COALESCE(n.zone, o.zone, ''), COALESCE(n.zone_x, o.zone_x, 0), COALESCE(n.zone_y, o.zone_y, 0),
-                   COALESCE(gn.zone, go.zone, ''), COALESCE(gn.zone_x, go.zone_x, 0), COALESCE(gn.zone_y, go.zone_y, 0)
+                   COALESCE(gn.zone, go.zone, ''), COALESCE(gn.zone_x, go.zone_x, 0), COALESCE(gn.zone_y, go.zone_y, 0),
+                   vp.npc_id IS NOT NULL, COALESCE(vp.money, 0), COALESCE(vp.stack, 1), COALESCE(vp.extended, 0), COALESCE(vp.cost, ''),
+                   (SELECT buy_price FROM items WHERE id = s.item_id)
             FROM item_sources s
+            LEFT JOIN ({prices}) vp ON s.kind = 'vendor' AND vp.npc_id = s.ref_id AND vp.item_id = s.item_id
             LEFT JOIN npcs n ON s.kind IN ('drop', 'pickpocket', 'skinning', 'vendor') AND n.id = s.ref_id
             LEFT JOIN maps nm ON nm.id = n.map
             LEFT JOIN objects o ON s.kind = 'object' AND o.id = s.ref_id
@@ -291,6 +323,7 @@ public sealed class ItemSearchService(string databasePath)
                 {
                     case "drop" or "pickpocket" or "skinning" or "vendor":
                         if (kind == "vendor" && r.GetString(4).Length > 0) detail.Add($"<{r.GetString(4)}>");
+                        if (kind == "vendor" && VendorPrice(r) is { Length: > 0 } price) detail.Insert(0, price);
                         var (min, max, rank) = (r.GetInt32(5), r.GetInt32(6), r.GetInt32(7));
                         if (min > 0) detail.Add(min == max ? $"level {min}" : $"level {min}-{max}");
                         if (rank > 0 && rank < Ranks.Length) detail.Add(Ranks[rank]);
