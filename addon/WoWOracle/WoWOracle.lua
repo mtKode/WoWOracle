@@ -1415,8 +1415,7 @@ local function merchantCost(i)
             name = (try(GetItemInfo, link)) or link:match("%[(.-)%]")
         end
         if name and name ~= "" and (tonumber(value) or 0) > 0 then
-            parts[#parts + 1] = ("%d*%s"):format(value, (name:gsub("[;+*=
-|]", " ")))
+            parts[#parts + 1] = ("%d*%s"):format(value, (name:gsub("[;+*=|%c]", " ")))
         end
     end
     return table.concat(parts, "+")
