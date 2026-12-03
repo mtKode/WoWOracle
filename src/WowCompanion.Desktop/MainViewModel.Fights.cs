@@ -281,8 +281,10 @@ public partial class MainViewModel
             if (spell is null) continue;
             var r = DamageEngine.Compute(spell, effects, c.Sheet, c.Talents, levelDiff, mainHand, ranged);
             if (r.ExpectedPerCast <= 0) continue;
-            result[row.Name] = new Expectation(r.ExpectedPerCast, false, r.CritChance, r.LandChance, r.Physical,
-                spell.Rank.Length > 0 ? $"{spell.Name} ({spell.Rank})" : spell.Name);
+            // A cast that keeps hitting with this spell (an area on the ground) counts each hit.
+            var ticks = row.CastSpellId > 0 && row.CastSpellId != spell.Id ? _calcData.Ticks(row.CastSpellId) : 1;
+            var source = (spell.Rank.Length > 0 ? $"{spell.Name} ({spell.Rank})" : spell.Name) + (ticks > 1 ? $", {ticks} hits a cast" : "");
+            result[row.Name] = new Expectation(r.ExpectedPerCast * ticks, false, r.CritChance, r.LandChance, r.Physical, source);
         }
         return result;
     }

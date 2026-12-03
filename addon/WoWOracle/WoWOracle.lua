@@ -1759,20 +1759,29 @@ local function loadoutLines()
     return lines
 end
 
--- The unit's index among this fight's targets (an enemy you target or that targets you), with its level and class.
+-- A value, or nil when the client hides it (secret values in combat, in battlegrounds).
+local function plain(v) if secret(v) then return nil end return v end
+
+-- The unit's index among this fight's targets (an enemy you target), with its level and class as far as the client
+-- shows them; keyed by GUID, else by name.
 local function fightTarget(unit)
-    if not fight or not UnitExists(unit) or not UnitCanAttack("player", unit) then return 0 end
-    local guid = UnitGUID(unit)
-    if not guid or secret(guid) then return 0 end
-    local index = fight.targetIndex[guid]
+    if not fight or not plain(UnitExists(unit)) then return 0 end
+    local canAttack = UnitCanAttack("player", unit)
+    if not secret(canAttack) and not canAttack then return 0 end
+    local guid, name = plain(UnitGUID(unit)), plain((UnitName(unit)))
+    local key = guid or name
+    if not key then return 0 end
+    local index = fight.targetIndex[key]
     if index then return index end
-    local kind, id = guidInfo(guid)
+    local kind, id
+    if guid then kind, id = guidInfo(guid) end
+    local isPlayer = plain(UnitIsPlayer(unit))
     index = #fight.targets + 1
-    fight.targetIndex[guid] = index
-    fight.targets[index] = { kind = kind or (UnitIsPlayer(unit) and "player") or "other", id = id or 0,
-                             name = clean((UnitName(unit))), level = UnitLevel(unit) or 0,
-                             class = select(2, UnitClass(unit)) or "", player = UnitIsPlayer(unit) and 1 or 0,
-                             classification = UnitClassification and UnitClassification(unit) or "" }
+    fight.targetIndex[key] = index
+    fight.targets[index] = { kind = kind or (isPlayer and "player") or "other", id = id or 0, name = clean(name or "?"),
+                             level = plain(UnitLevel(unit)) or 0, class = plain(select(2, UnitClass(unit))) or "",
+                             player = isPlayer and 1 or 0,
+                             classification = UnitClassification and plain(UnitClassification(unit)) or "" }
     return index
 end
 
@@ -1782,23 +1791,33 @@ local function fightCast(spellId, at)
         clean(spellName(spellId) or ""), fightTarget("target"))
 end
 
-local function fightStart()
-    if fight then return end
+-- Your character sheet and buffs, read while you're out of combat (in combat the client hides them): every few
+-- seconds and after each fight, so a fight starts with the latest.
+local selfSnapshot
+local function snapshotSelf()
+    if UnitAffectingCombat("player") then return end
     local stats = {}
     local ok, s = pcall(readStats)
-    if ok and s then
-        local keys = {}
-        for key in pairs(s) do keys[#keys + 1] = key end
-        table.sort(keys)
-        for _, key in ipairs(keys) do
-            if not secret(s[key]) then stats[#stats + 1] = "stat=" .. key .. ";" .. tostring(s[key]) end
-        end
+    if not ok or not s then return end
+    local keys = {}
+    for key in pairs(s) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        if secret(s[key]) then return end
+        stats[#stats + 1] = "stat=" .. key .. ";" .. tostring(s[key])
     end
+    selfSnapshot = { stats = stats, buffs = playerBuffs() }
+end
+
+local function fightStart()
+    if fight then return end
+    local snap = selfSnapshot or { stats = {}, buffs = "" }
+    local stats = snap.stats
     local now = GetTime()
     local opener = openerCast and now - openerCast.at <= 3 and openerCast or nil
     openerCast = nil
     fight = { start = opener and opener.at or now, time = time(), zone = GetRealZoneText and GetRealZoneText() or "",
-              buffs = playerBuffs(), loadout = loadoutLines(), stats = stats, events = {}, targets = {}, targetIndex = {} }
+              buffs = snap.buffs, loadout = loadoutLines(), stats = stats, events = {}, targets = {}, targetIndex = {} }
     fightTarget("target")
     if opener then fightCast(opener.spellId, opener.at) end
 end
@@ -1826,9 +1845,11 @@ local function fightText(f)
     return table.concat(lines, "\n")
 end
 
--- The game's damage meter for the fight that just ended: your damage per spell, and its length. Nil while it isn't
--- readable yet (the client fills it in a moment after combat, and hides it while you're in combat).
-local function meterSpells()
+-- The game's damage meter, read out of combat: { session, seconds, spells = { [spellId] = { name, amount } } }, or nil
+-- while it isn't readable (the client fills it in a moment after combat, and hides it while you're in combat). A
+-- session can last a whole battleground or dungeon, so a fight is the difference from the reading before it.
+local meterLast
+local function meterRead()
     if not (C_DamageMeter and C_DamageMeter.GetAvailableCombatSessions and C_DamageMeter.GetCombatSessionSourceFromID
             and Enum and Enum.DamageMeterType) then return nil end
     if UnitAffectingCombat("player") then return nil end
@@ -1848,15 +1869,35 @@ local function meterSpells()
     if secret(details) or type(details) ~= "table" or secret(details.combatSpells) or type(details.combatSpells) ~= "table" then
         return nil
     end
-    local lines = {}
+    local spells = {}
     for _, spell in ipairs(details.combatSpells) do
         if secret(spell) or type(spell) ~= "table" or secret(spell.spellID) or secret(spell.totalAmount) then return nil end
         local id, amount = tonumber(spell.spellID) or 0, tonumber(spell.totalAmount) or 0
-        if amount > 0 then lines[#lines + 1] = ("s=%d;%s;%d"):format(id, clean(spellName(id) or (id == 0 and "Melee" or "")), amount) end
+        if amount > 0 then
+            local have = spells[id]
+            spells[id] = { name = spellName(id) or (id == 0 and "Melee" or ""), amount = (have and have.amount or 0) + amount }
+        end
     end
-    if #lines == 0 then return nil end
-    local seconds = not secret(last.durationSeconds) and tonumber(last.durationSeconds) or nil
-    return lines, seconds
+    return { session = last.sessionID, seconds = plain(last.durationSeconds), spells = spells }
+end
+
+-- A reading as the fight's "s=" lines: what it adds to the reading before (the same session), or all of it (a new one).
+local function meterLines(now, before)
+    local same = before and before.session == now.session
+    local lines = {}
+    for id, spell in pairs(now.spells) do
+        local amount = spell.amount - (same and before.spells[id] and before.spells[id].amount or 0)
+        if amount > 0 then lines[#lines + 1] = ("s=%d;%s;%d"):format(id, clean(spell.name), amount) end
+    end
+    table.sort(lines)
+    return lines, not same and tonumber(now.seconds) or nil
+end
+
+-- Out of combat (login, reload, after a fight the addon didn't keep): the reading the next fight counts from.
+local function meterBaseline()
+    if UnitAffectingCombat("player") then return end
+    local ok, reading = pcall(meterRead)
+    if ok and reading then meterLast = reading end
 end
 
 local function fightSave(f)
@@ -1875,15 +1916,22 @@ local function fightEnd()
     local tries = 0
     local function attempt()
         tries = tries + 1
-        local ok, spells, seconds = pcall(meterSpells)
-        if ok and spells then
-            f.spells, f.meter = spells, seconds
-            fightSave(f)
+        if fight then return end -- the next fight started: this one's damage is mixed into it
+        local ok, reading = pcall(meterRead)
+        if ok and reading then
+            local before = meterLast
+            meterLast = reading
+            local lines, seconds = meterLines(reading, before)
+            if #lines > 0 then
+                f.spells, f.meter = lines, seconds
+                fightSave(f)
+            end
         elseif tries < 6 then
             C_Timer.After(tries, attempt)
         end
     end
     C_Timer.After(0.5, attempt)
+    C_Timer.After(1, function() pcall(snapshotSelf) end)
 end
 
 -- ------------------------------------------------------------------------------------------------
@@ -1922,7 +1970,8 @@ events:SetScript("OnEvent", function(_, event, name, extra, ...)
         C_Timer.After(20, function() pcall(pruneSeen) end)
         C_Timer.After(6, function() pcall(refreshCharacter, "all") end)
         C_Timer.After(7, function() pcall(saveSelfExport) end)
-        if C_Timer.NewTicker then C_Timer.NewTicker(8, function() pcall(notePlace) end) end
+        if C_Timer.NewTicker then C_Timer.NewTicker(8, function() pcall(notePlace) pcall(snapshotSelf) end) end
+        C_Timer.After(5, function() pcall(snapshotSelf) pcall(meterBaseline) end)
     elseif event == "PLAYER_LOGOUT" then
         pcall(captureTalentLayout, true) -- latest tree into the saved file
         pcall(refreshCharacter, "all")

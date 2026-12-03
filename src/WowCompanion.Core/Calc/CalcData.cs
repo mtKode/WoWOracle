@@ -195,6 +195,24 @@ public sealed class CalcDataService(string databasePath)
     }
 
     /// <summary>
+    /// How many times a cast's damage spell hits when the cast is a periodic area or aura that fires another spell
+    /// (WoW Forever's Consecration: an 8 second area hitting with a separate damage spell every second): duration /
+    /// period, or 1.
+    /// </summary>
+    public int Ticks(int castSpellId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT s.duration_ms, e.period_ms FROM spells s JOIN spell_effects e ON e.spell_id = s.id
+            WHERE s.id = $id AND e.effect = 6 AND e.period_ms > 0 AND s.duration_ms > 0 LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$id", castSpellId);
+        using var r = command.ExecuteReader();
+        return r.Read() ? Math.Max(1, r.GetInt32(0) / Math.Max(1, r.GetInt32(1))) : 1;
+    }
+
+    /// <summary>
     /// Spells by id or by name (any class, procs too: Seal of Command's hit, a weapon's proc), for checking fights
     /// recorded in game. By name: every rank, highest level first.
     /// </summary>

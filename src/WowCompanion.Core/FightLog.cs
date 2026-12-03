@@ -104,6 +104,9 @@ public sealed record Fight(
             }
         }
         if (time <= 0 || spells.Count == 0) return null;
+        // Addon 0.14.1 saved the whole damage meter session, which in a battleground or dungeon is all of it, not this
+        // fight: those can't be compared, so they're left out.
+        if (meter > length + 30) return null;
         loadout.Append("!END");
         CharacterImport.TryParse(loadout.ToString(), out var export, out _);
         var name = export?.Name ?? "";
@@ -120,6 +123,8 @@ public sealed class SpellTally
 {
     public required string Name { get; init; }
     public int SpellId { get; set; }
+    /// <summary>The spell cast for this damage when it isn't the damage spell itself (Holy Shock, Consecration).</summary>
+    public int CastSpellId { get; set; }
     public long Damage { get; set; }
     public int Casts { get; set; }
     /// <summary>Casts in the first seconds of each fight (burst).</summary>
@@ -137,8 +142,9 @@ public sealed class SpellTally
     public double EarlyDamage => Casts > 0 ? EarlyCasts * PerCast : Seconds > 0 ? Damage * EarlySeconds / Seconds : 0;
 
     /// <summary>
-    /// Per damage row of a fight, with its casts: the same spell id, else the same name, else a cast whose name starts
-    /// the damage's ("Judgement" → "Judgement of Righteousness").
+    /// Per damage row of a fight, with its casts: the same spell id, else the same name (Holy Shock's cast and its
+    /// damage have different ids), else a cast whose name starts the damage's ("Judgement" → "Judgement of Command").
+    /// Seal casts don't count: their damage is a proc.
     /// </summary>
     public static List<SpellTally> From(Fight fight, double earlySeconds)
     {
@@ -153,11 +159,14 @@ public sealed class SpellTally
             }).ToList();
         foreach (var cast in fight.Casts)
         {
+            // A seal's cast puts the seal on; its damage is a proc on your hits, not the cast.
+            if (cast.Spell.StartsWith("Seal of ", StringComparison.Ordinal)) continue;
             var row = rows.FirstOrDefault(r => r.SpellId == cast.SpellId && cast.SpellId != 0)
                       ?? rows.FirstOrDefault(r => r.Name == cast.Spell)
                       ?? rows.FirstOrDefault(r => cast.Spell.Length > 0 && r.Name.StartsWith(cast.Spell + " ", StringComparison.Ordinal));
             if (row is null || row.Melee || row.Ranged) continue;
             row.Casts++;
+            if (cast.SpellId != row.SpellId && row.CastSpellId == 0) row.CastSpellId = cast.SpellId;
             if (cast.T <= earlySeconds) row.EarlyCasts++;
         }
         return rows.OrderByDescending(r => r.Damage).ToList();
@@ -169,7 +178,8 @@ public sealed class SpellTally
         foreach (var row in lists.SelectMany(l => l))
         {
             if (!rows.TryGetValue(row.Name, out var have))
-                rows[row.Name] = have = new SpellTally { Name = row.Name, SpellId = row.SpellId };
+                rows[row.Name] = have = new SpellTally { Name = row.Name, SpellId = row.SpellId, CastSpellId = row.CastSpellId };
+            if (have.CastSpellId == 0) have.CastSpellId = row.CastSpellId;
             have.Damage += row.Damage;
             have.Casts += row.Casts;
             have.EarlyCasts += row.EarlyCasts;
