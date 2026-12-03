@@ -11,18 +11,19 @@ public sealed record FightTarget(int Index, string Kind, int Id, string Name, in
 /// <summary>One of your casts in a recorded fight: when (seconds since it started), which spell, at which target.</summary>
 public sealed record FightCast(double T, int SpellId, string Spell, int Target);
 
-/// <summary>Your damage with one spell in a recorded fight, from the game's damage meter.</summary>
+/// <summary>Your damage (or healing) with one spell in a recorded fight, from the game's damage meter.</summary>
 public sealed record FightSpellDamage(int SpellId, string Spell, long Damage);
 
 /// <summary>
 /// A fight the WoWOracle addon recorded (addon 0.14.1+): from entering to leaving combat, with your gear, talents and
 /// in-game character sheet as it started, the enemies you targeted, your casts with their times, and once it was over
-/// your damage per spell from the game's damage meter (addons can't read the combat log on this client).
+/// your damage and healing per spell from the game's damage meter (addons can't read the combat log on this client;
+/// healing from addon 0.14.3, without overhealing).
 /// </summary>
 public sealed record Fight(
     string Key, long Time, double Length, string Zone, IReadOnlyList<(int Id, string Name)> Buffs,
     CharacterExport? Loadout, IReadOnlyList<FightTarget> Targets, IReadOnlyList<FightCast> Casts,
-    IReadOnlyList<FightSpellDamage> Spells, string Text)
+    IReadOnlyList<FightSpellDamage> Spells, IReadOnlyList<FightSpellDamage> Heals, string Text)
 {
     public const string Marker = "!WOWORACLE-FIGHT";
 
@@ -30,6 +31,8 @@ public sealed record Fight(
     public IReadOnlyDictionary<string, string> GameStats => Loadout?.Stats ?? new Dictionary<string, string>();
     public long Damage => Spells.Sum(s => s.Damage);
     public double Dps => Length > 0 ? Damage / Length : 0;
+    public long Healing => Heals.Sum(s => s.Damage);
+    public double Hps => Length > 0 ? Healing / Length : 0;
     public DateTime When => DateTimeOffset.FromUnixTimeSeconds(Time).LocalDateTime;
 
     /// <summary>The same gear and talents (the fight's own export lines), to group fights.</summary>
@@ -58,6 +61,7 @@ public sealed record Fight(
         var targets = new List<FightTarget>();
         var casts = new List<FightCast>();
         var spells = new List<FightSpellDamage>();
+        var heals = new List<FightSpellDamage>();
         var loadout = new StringBuilder("!WOWORACLE 1\n");
         var loadoutOnly = new StringBuilder();
         foreach (var raw in text.Replace("\r", "").Split('\n').Skip(1))
@@ -96,6 +100,11 @@ public sealed record Fight(
                 case "s" when p.Length >= 3 && L(2) > 0:
                     spells.Add(new FightSpellDamage(I(0), S(1).Trim(), L(2)));
                     break;
+                case "h" when p.Length >= 3 && L(2) > 0:
+                    heals.Add(new FightSpellDamage(I(0), S(1).Trim(), L(2)));
+                    break;
+                case "s" or "h":
+                    break;
                 default:
                     // Everything else is your export's lines (name, class, race, level, items, talents, the sheet).
                     loadout.Append(raw).Append('\n');
@@ -103,7 +112,7 @@ public sealed record Fight(
                     break;
             }
         }
-        if (time <= 0 || spells.Count == 0) return null;
+        if (time <= 0 || spells.Count + heals.Count == 0) return null;
         // Addon 0.14.1 saved the whole damage meter session, which in a battleground or dungeon is all of it, not this
         // fight: those can't be compared, so they're left out.
         if (meter > length + 30) return null;
@@ -111,7 +120,7 @@ public sealed record Fight(
         CharacterImport.TryParse(loadout.ToString(), out var export, out _);
         var name = export?.Name ?? "";
         var loadoutKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(loadoutOnly.ToString())))[..16];
-        return new Fight($"{name}:{time}", time, meter > 0 ? meter : length, zone, buffs, export, targets, casts, spells, text)
+        return new Fight($"{name}:{time}", time, meter > 0 ? meter : length, zone, buffs, export, targets, casts, spells, heals, text)
         {
             LoadoutKey = loadoutKey,
         };
@@ -134,9 +143,11 @@ public sealed class SpellTally
     /// <summary>The share of the fights' first seconds (burst) in their length: for rows without casts.</summary>
     public double EarlySeconds { get; set; }
 
+    /// <summary>Healing rather than damage.</summary>
+    public bool Heal { get; init; }
     /// <summary>White hits (auto attack, auto shot), priced per swing rather than per cast.</summary>
-    public bool Melee => SpellId is 6603 or 0 || Name is "Melee" or "Auto Attack";
-    public bool Ranged => SpellId == 75 || Name == "Auto Shot";
+    public bool Melee => !Heal && (SpellId is 6603 or 0 || Name is "Melee" or "Auto Attack");
+    public bool Ranged => !Heal && (SpellId == 75 || Name == "Auto Shot");
     public double PerCast => Casts > 0 ? (double)Damage / Casts : 0;
     /// <summary>The game's damage in the first seconds: early casts at the average per cast, else a share of the time.</summary>
     public double EarlyDamage => Casts > 0 ? EarlyCasts * PerCast : Seconds > 0 ? Damage * EarlySeconds / Seconds : 0;
@@ -144,14 +155,15 @@ public sealed class SpellTally
     /// <summary>
     /// Per damage row of a fight, with its casts: the same spell id, else the same name (Holy Shock's cast and its
     /// damage have different ids), else a cast whose name starts the damage's ("Judgement" → "Judgement of Command").
-    /// Seal casts don't count: their damage is a proc.
+    /// Seal casts don't count: their damage is a proc. With <paramref name="healing"/>, the healing rows.
     /// </summary>
-    public static List<SpellTally> From(Fight fight, double earlySeconds)
+    public static List<SpellTally> From(Fight fight, double earlySeconds, bool healing = false)
     {
-        var rows = fight.Spells.GroupBy(s => s.Spell.Length > 0 ? s.Spell : "Spell " + s.SpellId)
+        var rows = (healing ? fight.Heals : fight.Spells).GroupBy(s => s.Spell.Length > 0 ? s.Spell : "Spell " + s.SpellId)
             .Select(g => new SpellTally
             {
                 Name = g.Key,
+                Heal = healing,
                 SpellId = g.First().SpellId,
                 Damage = g.Sum(s => s.Damage),
                 Seconds = fight.Length,
@@ -178,7 +190,7 @@ public sealed class SpellTally
         foreach (var row in lists.SelectMany(l => l))
         {
             if (!rows.TryGetValue(row.Name, out var have))
-                rows[row.Name] = have = new SpellTally { Name = row.Name, SpellId = row.SpellId, CastSpellId = row.CastSpellId };
+                rows[row.Name] = have = new SpellTally { Name = row.Name, SpellId = row.SpellId, CastSpellId = row.CastSpellId, Heal = row.Heal };
             if (have.CastSpellId == 0) have.CastSpellId = row.CastSpellId;
             have.Damage += row.Damage;
             have.Casts += row.Casts;

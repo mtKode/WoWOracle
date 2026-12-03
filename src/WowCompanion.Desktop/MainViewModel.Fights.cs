@@ -14,7 +14,11 @@ public sealed record FightRow(Fight Fight, string Title, string Meta, string Tip
 public sealed record FightSummaryRow(string Label, string Game, string App, string Diff, bool IsOff);
 
 /// <summary>One spell (or melee hand) of a fight: what it did in game and what the calculator expects.</summary>
-public sealed record FightSpellRow(string Name, string Uses, string PerUse, string Damage, string Diff, bool IsOff, string Tip);
+public sealed record FightSpellRow(string Name, string Uses, string PerUse, string Damage, string Diff, bool IsOff, string Tip)
+{
+    /// <summary>A heading inside the table ("Healing").</summary>
+    public bool IsHeader { get; init; }
+}
 
 /// <summary>
 /// Calculator page, "Fights": fights the addon recorded (addon 0.14+), each replayed through the calculator with the
@@ -101,16 +105,23 @@ public partial class MainViewModel
         {
             if (fight.VsPlayer ? !FightVsPlayers : !FightVsMobs) continue;
             var target = fight.MainTarget;
-            var vs = target is null ? "" : $" · vs {target.Name}" + (target.IsPlayer
-                ? $" ({ClassTitle(target.ClassFile)}, player)"
-                : target.Level > 0 ? $" ({target.Level})" : target.Level < 0 ? " (boss)" : "");
+            var vs = target is null ? "" : target.Name is "?" or ""
+                // The battleground hid who it was: say what the client still showed.
+                ? target.IsPlayer ? " · vs a player"
+                  : target.Classification is "worldboss" || target.Level < 0 ? " · vs a boss"
+                  : target.Classification is "elite" or "rareelite" ? " · vs an elite" : " · vs a mob"
+                : $" · vs {target.Name}" + (target.IsPlayer
+                    ? $" ({ClassTitle(target.ClassFile)}, player)"
+                    : target.Classification is "worldboss" || target.Level < 0 ? " (boss)" : target.Level > 0 ? $" ({target.Level})" : "");
             var targets = fight.Targets.Count > 1 ? $" +{fight.Targets.Count - 1} more" : "";
             var when = fight.When;
             var whenText = when.Date == DateTime.Today ? when.ToString("HH:mm", inv)
                 : when.Date == DateTime.Today.AddDays(-1) ? "yesterday " + when.ToString("HH:mm", inv)
                 : when.ToString("d MMM HH:mm", inv);
-            var meta = $"{whenText} · {fight.Length.ToString("0", inv)} s · {Compact(fight.Damage)} dmg · {fight.Dps.ToString("0", inv)} DPS";
-            var tip = $"{fight.Character}, {fight.Zone}\n{fight.Casts.Count} casts, {fight.Spells.Count} spells did damage" +
+            var meta = $"{whenText} · {fight.Length.ToString("0", inv)} s" +
+                       (fight.Damage > 0 ? $" · {Compact(fight.Damage)} dmg · {fight.Dps.ToString("0", inv)} DPS" : "") +
+                       (fight.Healing > 0 ? $" · {Compact(fight.Healing)} healed · {fight.Hps.ToString("0", inv)} HPS" : "");
+            var tip = $"{fight.Character}, {fight.Zone}\n{fight.Casts.Count} casts, {fight.Spells.Count} spells did damage, {fight.Heals.Count} healed" +
                       (fight.Buffs.Count > 0 ? $"\nBuffs: {string.Join(", ", fight.Buffs.Select(b => b.Name).Take(12))}" : "");
             FightRows.Add(new FightRow(fight, (fight.Zone.Length > 0 ? fight.Zone : "Somewhere") + vs + targets, meta, tip));
         }
@@ -242,7 +253,7 @@ public partial class MainViewModel
     /// </summary>
     private sealed record Expectation(double PerUse, bool PerSecond, double Crit, double Land, bool Physical, string Source);
 
-    private Dictionary<string, Expectation> Expectations(IReadOnlyList<SpellTally> rows, FightCharacter c, int level, int levelDiff)
+    private Dictionary<string, Expectation> Expectations(IReadOnlyList<SpellTally> rows, FightCharacter c, int level, int levelDiff, bool healing = false)
     {
         var result = new Dictionary<string, Expectation>(StringComparer.Ordinal);
         if (_calcData is null) return result;
@@ -279,12 +290,13 @@ public partial class MainViewModel
                         ?? found.Where(s => s.Name == row.Name && s.SpellLevel <= level).OrderByDescending(s => s.SpellLevel).FirstOrDefault()
                         ?? found.FirstOrDefault(s => s.Name == row.Name);
             if (spell is null) continue;
-            var r = DamageEngine.Compute(spell, effects, c.Sheet, c.Talents, levelDiff, mainHand, ranged);
-            if (r.ExpectedPerCast <= 0) continue;
+            var r = DamageEngine.Compute(spell, effects, c.Sheet, c.Talents, healing ? 0 : levelDiff, mainHand, ranged);
+            var perCast = healing ? r.HealPerCast : r.ExpectedPerCast;
+            if (perCast <= 0) continue;
             // A cast that keeps hitting with this spell (an area on the ground) counts each hit.
             var ticks = row.CastSpellId > 0 && row.CastSpellId != spell.Id ? _calcData.Ticks(row.CastSpellId) : 1;
             var source = (spell.Rank.Length > 0 ? $"{spell.Name} ({spell.Rank})" : spell.Name) + (ticks > 1 ? $", {ticks} hits a cast" : "");
-            result[row.Name] = new Expectation(r.ExpectedPerCast * ticks, false, r.CritChance, r.LandChance, r.Physical, source);
+            result[row.Name] = new Expectation(perCast * ticks, false, r.CritChance, healing ? 100 : r.LandChance, !healing && r.Physical, source);
         }
         return result;
     }
@@ -332,6 +344,8 @@ public partial class MainViewModel
         var target = fight.MainTarget;
         var levelDiff = target is null ? 0 : target.Level <= 0 ? 3 : Math.Clamp(target.Level - export.Level, 0, 3);
         var expect = Expectations(all, c, export.Level, levelDiff);
+        var heals = SpellTally.Merge(fights.Select(f => SpellTally.From(f, BurstSeconds, healing: true)));
+        var expectHeal = Expectations(heals, c, export.Level, levelDiff, healing: true);
 
         FightSubtitle = $"{fight.Character}, level {export.Level} {export.RaceName} {export.ClassName}" +
                         (c.Points.Length > 0 ? $", talents {c.Points}" : "") +
@@ -348,16 +362,41 @@ public partial class MainViewModel
         var gameBurst = priced.Sum(r => r.EarlyDamage);
         var appBurst = priced.Sum(r => ExpectedEarly(r, expect[r.Name]));
         var total = all.Sum(r => (double)r.Damage);
-        FightSummary.Add(new FightSummaryRow("Damage", N(gameAll), N(appAll), Pct(gameAll, appAll), Off(gameAll, appAll)));
-        if (length > 0)
-            FightSummary.Add(new FightSummaryRow($"Per second ({length.ToString("0", inv)} s)", N(gameAll / length), N(appAll / length),
-                Pct(gameAll, appAll), Off(gameAll, appAll)));
-        FightSummary.Add(new FightSummaryRow($"Burst (first {BurstSeconds:0} s{(fights.Count > 1 ? " of each" : "")})", N(gameBurst), N(appBurst),
-            Pct(gameBurst, appBurst), Off(gameBurst, appBurst)));
+        if (total > 0)
+        {
+            FightSummary.Add(new FightSummaryRow("Damage", N(gameAll), N(appAll), Pct(gameAll, appAll), Off(gameAll, appAll)));
+            if (length > 0)
+                FightSummary.Add(new FightSummaryRow($"Damage per second ({length.ToString("0", inv)} s)", N(gameAll / length), N(appAll / length),
+                    Pct(gameAll, appAll), Off(gameAll, appAll)));
+            FightSummary.Add(new FightSummaryRow($"Burst (first {BurstSeconds:0} s{(fights.Count > 1 ? " of each" : "")})", N(gameBurst), N(appBurst),
+                Pct(gameBurst, appBurst), Off(gameBurst, appBurst)));
+        }
         var unpriced = all.Where(r => !expect.ContainsKey(r.Name) && r.Damage > 0).ToList();
         if (unpriced.Count > 0 && total > 0)
             FightNotes.Add($"The calculator prices {(gameAll / total * 100).ToString("0", inv)}% of your damage. Not in it yet: " +
                            string.Join(", ", unpriced.Select(r => $"{r.Name} {N(r.Damage)}")) + ".");
+
+        // Healing: the game counts what landed (no overhealing), the calculator the full heal, so the game runs lower.
+        var pricedHeal = heals.Where(r => expectHeal.ContainsKey(r.Name)).ToList();
+        var gameHeal = pricedHeal.Sum(r => (double)r.Damage);
+        var appHeal = pricedHeal.Sum(r => Expected(r, expectHeal[r.Name]));
+        var totalHeal = heals.Sum(r => (double)r.Damage);
+        if (totalHeal > 0)
+        {
+            FightSummary.Add(new FightSummaryRow("Healing", N(gameHeal), N(appHeal), Pct(gameHeal, appHeal), false));
+            if (length > 0)
+                FightSummary.Add(new FightSummaryRow($"Healing per second ({length.ToString("0", inv)} s)", N(gameHeal / length), N(appHeal / length),
+                    Pct(gameHeal, appHeal), false));
+            if (appHeal > 0)
+                FightSummary.Add(new FightSummaryRow("Overhealing (about)", "", N(Math.Max(0, appHeal - gameHeal)),
+                    (Math.Max(0, 1 - gameHeal / appHeal) * 100).ToString("0", inv) + "%", false));
+            var unpricedHeal = heals.Where(r => !expectHeal.ContainsKey(r.Name)).ToList();
+            if (unpricedHeal.Count > 0)
+                FightNotes.Add($"The calculator prices {(gameHeal / totalHeal * 100).ToString("0", inv)}% of your healing. Not in it yet: " +
+                               string.Join(", ", unpricedHeal.Select(r => $"{r.Name} {N(r.Damage)}")) + ".");
+            FightNotes.Add("Healing in game is what landed: the damage meter leaves overhealing out, while the calculator counts every heal in full. " +
+                           "The gap is about your overhealing, so it isn't marked as off.");
+        }
 
         // ----- the sheet: game vs calculator (the calculator's own, before "use the in-game sheet") -----
         var stats = fight.GameStats;
@@ -381,7 +420,9 @@ public partial class MainViewModel
         SheetRow("Healing power", "heal", own.HealingPower, false);
 
         // ----- per spell: per cast (per second for white hits) and in all -----
-        foreach (var row in all)
+        void SpellRows(List<SpellTally> rows, Dictionary<string, Expectation> expect, bool healing)
+        {
+        foreach (var row in rows)
         {
             expect.TryGetValue(row.Name, out var e);
             var perSecond = row.Melee || row.Ranged;
@@ -393,10 +434,19 @@ public partial class MainViewModel
                     ? "no casts of it (a proc, or a spell cast under another name), so it can't be priced per cast."
                     : "the calculator doesn't price this yet.")
                 : $"{row.Name}, priced as {e.Source}: {N(e.PerUse)} expected per {(perSecond ? "second" : "cast")}, with " +
-                  $"{e.Crit.ToString("0.#", inv)}% crit and {e.Land.ToString("0.#", inv)}% to land." +
-                  (perSecond ? "\nWhite hits per second: the damage meter doesn't count swings." : $"\n{row.Casts} casts, {N(row.PerCast)} each on average in game.");
+                  $"{e.Crit.ToString("0.#", inv)}% crit" + (healing ? "." : $" and {e.Land.ToString("0.#", inv)}% to land.") +
+                  (perSecond ? "\nWhite hits per second: the damage meter doesn't count swings." : $"\n{row.Casts} casts, {N(row.PerCast)} each on average in game.") +
+                  (healing ? "\nIn game without overhealing, so it runs lower than the calculator's full heal." : "");
             FightSpells.Add(new FightSpellRow(row.Name, perSecond ? "" : row.Casts.ToString(inv), perText,
-                $"{N(row.Damage)} / {(e is null ? "—" : N(app))}", e is null ? "" : Pct(row.Damage, app), e is not null && Off(row.Damage, app), tip));
+                $"{N(row.Damage)} / {(e is null ? "—" : N(app))}", e is null ? "" : Pct(row.Damage, app),
+                !healing && e is not null && Off(row.Damage, app), tip));
+        }
+        }
+        SpellRows(all, expect, false);
+        if (heals.Count > 0)
+        {
+            if (all.Count > 0) FightSpells.Add(new FightSpellRow("Healing", "", "", "", "", false, "") { IsHeader = true });
+            SpellRows(heals, expectHeal, true);
         }
 
         // ----- what the numbers don't include -----

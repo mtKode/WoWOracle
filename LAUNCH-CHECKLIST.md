@@ -121,7 +121,7 @@ before launch).
 - [ ] Talents are Forever's (e.g. Mage Arcane top row: Wand Specialization, Arcane Focus, Improved Channeling, Missile Barrage).
 - [ ] Learned items are now in the real data (no "Learned from the game client" descriptions on common items).
 
-## 5o. Fights (app 1.2.3, addon 0.14.2)
+## 5o. Fights (app 1.2.4, addon 0.14.3)
 - [ ] No "WoWOracle has been blocked from an action" popup in or out of combat (0.14.0 registered the combat log).
 - [ ] Fight a mob for 15 s+; a few seconds after combat `/oracle fights` says 1 saved. `/osync`.
 - [ ] Calculator → **Fights**: the fight is listed (zone, target and level, length, damage, DPS). Pick it: game vs
@@ -133,6 +133,10 @@ before launch).
 - [ ] A duel or battleground fight shows under **Players**; untick **Mobs** to see only those. Its damage is that
       fight's, not the whole battleground's (0.14.1 saved the meter's session total; those fights are hidden), it
       lists your targets, and the sheet and buffs aren't empty (read out of combat before the fight).
+- [ ] Heal in a fight: the list shows healed and HPS; the summary has Healing, per second and overhealing; the spell
+      table has a gold **Healing** heading with Flash of Light / Holy Light priced per cast.
+- [ ] A battleground fight has `stat=` lines (the sheet kept from before) and its boss or elite shows as "vs a boss" /
+      "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
 ## 7. Content to follow up

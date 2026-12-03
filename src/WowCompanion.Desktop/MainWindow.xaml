@@ -3461,7 +3461,7 @@
                                 </ItemsControl>
 
                                 <!-- Per spell: game / calculator -->
-                                <TextBlock Text="Spell by spell (game / calculator)" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,14,0,2" />
+                                <TextBlock Text="Spell by spell (game / calculator), damage then healing" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,14,0,2" />
                                 <Grid Margin="0,0,0,2">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -3474,7 +3474,8 @@
                                     <TextBlock Grid.Column="1" Text="Casts" FontSize="12" Foreground="{StaticResource Dim}" />
                                     <TextBlock Grid.Column="2" Text="Per cast" FontSize="12" Foreground="{StaticResource Dim}"
                                                ToolTip="Average damage per cast, crits and misses included (per second for white hits)" />
-                                    <TextBlock Grid.Column="3" Text="Damage" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="3" Text="In all" FontSize="12" Foreground="{StaticResource Dim}"
+                                               ToolTip="Damage (or healing, below) in the whole fight" />
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding FightSpells}">
                                     <ItemsControl.ItemTemplate>
@@ -3487,7 +3488,7 @@
                                                     <ColumnDefinition Width="150" />
                                                     <ColumnDefinition Width="54" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                                <TextBlock x:Name="SpellName" Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Uses}" FontSize="13" Foreground="{StaticResource Parchment}" />
                                                 <TextBlock Grid.Column="2" Text="{Binding PerUse}" FontSize="13" Foreground="{StaticResource Parchment}" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Damage}" FontSize="13" Foreground="{StaticResource Parchment}" />
@@ -3496,6 +3497,10 @@
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsOff}" Value="True">
                                                     <Setter TargetName="Diff" Property="Foreground" Value="{StaticResource Warn}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                                    <Setter TargetName="SpellName" Property="Foreground" Value="{StaticResource Gold}" />
+                                                    <Setter TargetName="SpellName" Property="Margin" Value="0,8,6,0" />
                                                 </DataTrigger>
                                             </DataTemplate.Triggers>
                                         </DataTemplate>

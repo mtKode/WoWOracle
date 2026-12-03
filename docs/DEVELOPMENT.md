@@ -82,12 +82,17 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   `GetAvailableCombatSessions`, your source's `combatSpells` from `GetCombatSessionSourceFromID`, retried for a few
   seconds while it fills in). A `!WOWORACLE-FIGHT 1` block in `WoWOracleDB.fights` (last 30): your export's lines
   (class, race, level, item, bonus, talent) and `stat=` lines read as combat starts, `buffs=id:name,…`, `tgt=` per
-  enemy, `e=time;C;spellId;spell;…;target` per cast, `meter=seconds`, `s=spellId;spell;damage` per spell. The app keeps
+  enemy, `e=time;C;spellId;spell;…;target` per cast, `meter=seconds`, `s=spellId;spell;damage` per spell and (0.14.3)
+  `h=spellId;spell;healing` (`DamageMeterType.HealingDone`, no overhealing). A battleground's meter session is the
+  whole battleground, so each fight is the difference from the reading before it (0.14.2). In a battleground the
+  sheet, buffs and some enemies' GUID and name are secret even out of combat: `readStats` reads each stat on its own,
+  the last readable sheet is kept in `WoWOracleDB.sheet`, and a hidden enemy is keyed by player/level/classification
+  (name "?"). The app keeps
   them in user.sqlite (`fights`, newest 500) and replays each: the fight's own gear (`GearFromSlots`), talents
   (`TalentCode.MapByName` → `TalentSpellsFromRanks`) and known buffs through `StatEngine`, then per spell
   `DamageEngine` (by id, else by name: `CalcDataService.GetCalcSpellsFor`) times the casts matched to it (same id, same
   name, or a cast whose name starts the damage's: Judgement → Judgement of Righteousness), and `WeaponEngine.Swing` per
-  second for white hits. Burst: casts in the first 6 s at the average per cast. "Use my in-game sheet" adds the
+  second for white hits; heals are priced with `HealPerCast` the same way. Burst: casts in the first 6 s at the average per cast. "Use my in-game sheet" adds the
   difference to the recorded sheet as a buff.
 - **Farming** (`FarmService`, Map page): `npcs.min_gold` / `max_gold` (creature_template MinLootGold / MaxLootGold,
   game data schema 38) for the coin, plus every drop's chance × sell price (greys) or the higher of sell and auction

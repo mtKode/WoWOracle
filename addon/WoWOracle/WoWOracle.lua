@@ -364,38 +364,43 @@ end
 -- Stats (only for yourself; the game doesn't send other players' character sheets)
 -- ------------------------------------------------------------------------------------------------
 
+-- Your character sheet. Each stat is read on its own: one the client hides (a secret value, in a battleground) is
+-- left out instead of failing them all.
 local function readStats()
     local s = {}
+    local function set(key, f)
+        local ok, v = pcall(f)
+        if ok and v ~= nil and not (issecretvalue and issecretvalue(v)) then s[key] = v end
+    end
     local names = { "str", "agi", "sta", "int", "spi" }
     for i = 1, 5 do
-        local base, total = try(UnitStat, "player", i)
-        s[names[i]] = total
-        s[names[i] .. "_base"] = base
+        set(names[i], function() return select(2, UnitStat("player", i)) end)
+        set(names[i] .. "_base", function() return (UnitStat("player", i)) end)
     end
-    s.hp = try(UnitHealthMax, "player")
-    s.mana = try(UnitPowerMax, "player", 0)
-    local _, armor = try(UnitArmor, "player")
-    s.armor = armor
-    local apBase, apPos, apNeg = try(UnitAttackPower, "player")
-    if apBase then s.ap = apBase + (apPos or 0) + (apNeg or 0) end
-    local rapBase, rapPos, rapNeg = try(UnitRangedAttackPower, "player")
-    if rapBase then s.rap = rapBase + (rapPos or 0) + (rapNeg or 0) end
-    s.crit = round(try(GetCritChance))
-    s.rcrit = round(try(GetRangedCritChance))
-    s.hit = round(try(GetHitModifier))
-    s.spellhit = round(try(GetSpellHitModifier))
-    local sp, scrit = 0, 0
-    for school = 2, 7 do
-        sp = math.max(sp, try(GetSpellBonusDamage, school) or 0)
-        scrit = math.max(scrit, try(GetSpellCritChance, school) or 0)
-    end
-    s.sp = sp
-    s.scrit = round(scrit)
-    s.heal = try(GetSpellBonusHealing)
-    s.dodge = round(try(GetDodgeChance))
-    s.parry = round(try(GetParryChance))
-    s.block = round(try(GetBlockChance))
-    s.mp5 = try(GetManaRegen) and round((select(2, GetManaRegen())) * 5, 0) or nil
+    set("hp", function() return UnitHealthMax("player") end)
+    set("mana", function() return UnitPowerMax("player", 0) end)
+    set("armor", function() return select(2, UnitArmor("player")) end)
+    set("ap", function() local b, p, n = UnitAttackPower("player"); return b + (p or 0) + (n or 0) end)
+    set("rap", function() local b, p, n = UnitRangedAttackPower("player"); return b + (p or 0) + (n or 0) end)
+    set("crit", function() return round(GetCritChance()) end)
+    set("rcrit", function() return round(GetRangedCritChance()) end)
+    set("hit", function() return round(GetHitModifier()) end)
+    set("spellhit", function() return round(GetSpellHitModifier()) end)
+    set("sp", function()
+        local sp = 0
+        for school = 2, 7 do sp = math.max(sp, GetSpellBonusDamage(school) or 0) end
+        return sp
+    end)
+    set("scrit", function()
+        local scrit = 0
+        for school = 2, 7 do scrit = math.max(scrit, GetSpellCritChance(school) or 0) end
+        return round(scrit)
+    end)
+    set("heal", function() return GetSpellBonusHealing() end)
+    set("dodge", function() return round(GetDodgeChance()) end)
+    set("parry", function() return round(GetParryChance()) end)
+    set("block", function() return round(GetBlockChance()) end)
+    set("mp5", function() return round((select(2, GetManaRegen())) * 5, 0) end)
     return s
 end
 
@@ -1710,6 +1715,7 @@ end
 -- (the same lines as your own export), the targets, then
 --   e=time;C;spellId;spell;0;;0;0;0;;target      one per cast (time: seconds since the fight started)
 --   s=spellId;spell;damage                       your damage per spell from the damage meter
+--   h=spellId;spell;healing                      your healing per spell from the damage meter (not overhealing)
 --   meter=seconds                                the damage meter's length of the fight (absent: it had nothing)
 -- ------------------------------------------------------------------------------------------------
 
@@ -1769,19 +1775,21 @@ local function fightTarget(unit)
     local canAttack = UnitCanAttack("player", unit)
     if not secret(canAttack) and not canAttack then return 0 end
     local guid, name = plain(UnitGUID(unit)), plain((UnitName(unit)))
+    local isPlayer = plain(UnitIsPlayer(unit))
+    local level = plain(UnitLevel(unit))
+    local classification = UnitClassification and plain(UnitClassification(unit)) or nil
+    -- A battleground hides some enemies' GUID and name: still one target per kind (player or not, level, elite/boss).
     local key = guid or name
-    if not key then return 0 end
+        or ("?" .. tostring(isPlayer) .. ":" .. tostring(level) .. ":" .. tostring(classification))
     local index = fight.targetIndex[key]
     if index then return index end
     local kind, id
     if guid then kind, id = guidInfo(guid) end
-    local isPlayer = plain(UnitIsPlayer(unit))
     index = #fight.targets + 1
     fight.targetIndex[key] = index
     fight.targets[index] = { kind = kind or (isPlayer and "player") or "other", id = id or 0, name = clean(name or "?"),
-                             level = plain(UnitLevel(unit)) or 0, class = plain(select(2, UnitClass(unit))) or "",
-                             player = isPlayer and 1 or 0,
-                             classification = UnitClassification and plain(UnitClassification(unit)) or "" }
+                             level = level or 0, class = plain(select(2, UnitClass(unit))) or "",
+                             player = isPlayer and 1 or 0, classification = classification or "" }
     return index
 end
 
@@ -1791,28 +1799,43 @@ local function fightCast(spellId, at)
         clean(spellName(spellId) or ""), fightTarget("target"))
 end
 
--- Your character sheet and buffs, read while you're out of combat (in combat the client hides them): every few
--- seconds and after each fight, so a fight starts with the latest.
-local selfSnapshot
+-- Your character sheet and buffs, read while you're out of combat (in combat the client hides them, in a
+-- battleground often out of combat too): every few seconds and after each fight, so a fight starts with the latest.
+-- What can't be read keeps the last reading (saved, so a reload inside a battleground still has it).
+local function snapshotStore()
+    WoWOracleDB = WoWOracleDB or {}
+    WoWOracleDB.sheet = WoWOracleDB.sheet or {}
+    local snap = WoWOracleDB.sheet[charKey()]
+    if type(snap) ~= "table" then snap = { stats = {}, buffs = "" }; WoWOracleDB.sheet[charKey()] = snap end
+    snap.stats = type(snap.stats) == "table" and snap.stats or {}
+    return snap
+end
+
 local function snapshotSelf()
     if UnitAffectingCombat("player") then return end
-    local stats = {}
+    local snap = snapshotStore()
     local ok, s = pcall(readStats)
-    if not ok or not s then return end
-    local keys = {}
-    for key in pairs(s) do keys[#keys + 1] = key end
-    table.sort(keys)
-    for _, key in ipairs(keys) do
-        if secret(s[key]) then return end
-        stats[#stats + 1] = "stat=" .. key .. ";" .. tostring(s[key])
+    if ok and type(s) == "table" then
+        for key, value in pairs(s) do
+            if not secret(value) and value ~= nil then snap.stats[key] = tostring(value) end
+        end
     end
-    selfSnapshot = { stats = stats, buffs = playerBuffs() }
+    local buffs = playerBuffs()
+    if buffs ~= "" then snap.buffs = buffs end
+end
+
+local function snapshotLines(snap)
+    local keys, lines = {}, {}
+    for key in pairs(snap.stats) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do lines[#lines + 1] = "stat=" .. key .. ";" .. snap.stats[key] end
+    return lines
 end
 
 local function fightStart()
     if fight then return end
-    local snap = selfSnapshot or { stats = {}, buffs = "" }
-    local stats = snap.stats
+    local snap = snapshotStore()
+    local stats = snapshotLines(snap)
     local now = GetTime()
     local opener = openerCast and now - openerCast.at <= 3 and openerCast or nil
     openerCast = nil
@@ -1861,34 +1884,47 @@ local function meterRead()
             and (not last or s.sessionID > last.sessionID) then last = s end
     end
     if not last then return nil end
-    local damage = Enum.DamageMeterType.DamageDone
-    local details = try(C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, damage, UnitGUID("player"))
-    if secret(details) or type(details) ~= "table" or type(details.combatSpells) ~= "table" or #details.combatSpells == 0 then
-        details = try(C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, damage)
-    end
-    if secret(details) or type(details) ~= "table" or secret(details.combatSpells) or type(details.combatSpells) ~= "table" then
-        return nil
-    end
-    local spells = {}
-    for _, spell in ipairs(details.combatSpells) do
-        if secret(spell) or type(spell) ~= "table" or secret(spell.spellID) or secret(spell.totalAmount) then return nil end
-        local id, amount = tonumber(spell.spellID) or 0, tonumber(spell.totalAmount) or 0
-        if amount > 0 then
-            local have = spells[id]
-            spells[id] = { name = spellName(id) or (id == 0 and "Melee" or ""), amount = (have and have.amount or 0) + amount }
+    -- Your spells of one kind (damage or healing) in the session: { [spellId] = { name, amount } }, or nil.
+    local function bySpell(kind)
+        if not kind then return {} end
+        local details = try(C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, kind, UnitGUID("player"))
+        if secret(details) or type(details) ~= "table" or type(details.combatSpells) ~= "table" or #details.combatSpells == 0 then
+            details = try(C_DamageMeter.GetCombatSessionSourceFromID, last.sessionID, kind)
         end
+        if details == nil then return {} end
+        if secret(details) or type(details) ~= "table" or secret(details.combatSpells) or type(details.combatSpells) ~= "table" then
+            return nil
+        end
+        local spells = {}
+        for _, spell in ipairs(details.combatSpells) do
+            if secret(spell) or type(spell) ~= "table" or secret(spell.spellID) or secret(spell.totalAmount) then return nil end
+            local id, amount = tonumber(spell.spellID) or 0, tonumber(spell.totalAmount) or 0
+            if amount > 0 then
+                local have = spells[id]
+                spells[id] = { name = spellName(id) or (id == 0 and "Melee" or ""), amount = (have and have.amount or 0) + amount }
+            end
+        end
+        return spells
     end
-    return { session = last.sessionID, seconds = plain(last.durationSeconds), spells = spells }
+    local spells = bySpell(Enum.DamageMeterType.DamageDone)
+    if not spells then return nil end
+    local heals = bySpell(Enum.DamageMeterType.HealingDone) or {}
+    return { session = last.sessionID, seconds = plain(last.durationSeconds), spells = spells, heals = heals }
 end
 
--- A reading as the fight's "s=" lines: what it adds to the reading before (the same session), or all of it (a new one).
+-- A reading as the fight's "s=" (damage) and "h=" (healing) lines: what it adds to the reading before (the same
+-- session), or all of it (a new one).
 local function meterLines(now, before)
     local same = before and before.session == now.session
     local lines = {}
-    for id, spell in pairs(now.spells) do
-        local amount = spell.amount - (same and before.spells[id] and before.spells[id].amount or 0)
-        if amount > 0 then lines[#lines + 1] = ("s=%d;%s;%d"):format(id, clean(spell.name), amount) end
+    local function add(prefix, spells, was)
+        for id, spell in pairs(spells or {}) do
+            local amount = spell.amount - (same and was and was[id] and was[id].amount or 0)
+            if amount > 0 then lines[#lines + 1] = ("%s=%d;%s;%d"):format(prefix, id, clean(spell.name), amount) end
+        end
     end
+    add("s", now.spells, before and before.spells)
+    add("h", now.heals, before and before.heals)
     table.sort(lines)
     return lines, not same and tonumber(now.seconds) or nil
 end
@@ -1907,7 +1943,7 @@ local function fightSave(f)
 end
 
 -- After combat: wait for the damage meter (it fills in a moment later), then save. A fight it has nothing for (no
--- damage done) isn't kept.
+-- damage or healing done) isn't kept.
 local function fightEnd()
     local f = fight
     fight = nil
