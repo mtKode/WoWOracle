@@ -303,16 +303,28 @@ public partial class MainViewModel
     /// <summary>Talent spells of a talent set, plus a "points per tree" summary.</summary>
     private (List<TalentSpell> Spells, string Points) TalentSpellsFor(int classId, TalentSetInfo? set)
     {
+        if (_talentService is null) return ([], "");
+        var build = set is not null && set.ClassId == classId ? _talentBuilds.Load(set.Id) : _talentBuilds.LoadActive(classId);
+        var (spells, points, cast) = TalentSpellsFromRanks(classId, build.Ranks);
+        _castTalents = cast;
+        return (spells, points);
+    }
+
+    /// <summary>
+    /// Talent ranks (talent id → rank) as calculator talent spells, the points per tree ("31/20/0"), and the talents
+    /// you cast yourself (their points count, their effect doesn't).
+    /// </summary>
+    private (List<TalentSpell> Spells, string Points, List<string> Cast) TalentSpellsFromRanks(int classId, IReadOnlyDictionary<int, int> ranks)
+    {
         var spells = new List<TalentSpell>();
         var picked = new List<string>();
-        if (_talentService is null) return (spells, "");
-        var build = set is not null && set.ClassId == classId ? _talentBuilds.Load(set.Id) : _talentBuilds.LoadActive(classId);
+        if (_talentService is null) return (spells, "", []);
         foreach (var tree in _talentService.GetTrees(classId))
         {
             var points = 0;
             foreach (var talent in tree.Talents)
             {
-                var rank = Math.Min(build.Ranks.GetValueOrDefault(talent.Id), talent.MaxRank);
+                var rank = Math.Min(ranks.GetValueOrDefault(talent.Id), talent.MaxRank);
                 if (rank <= 0) continue;
                 points += rank;
                 // Trait talents use one spell for every rank (scaled); classic ones have a spell per rank.
@@ -329,17 +341,17 @@ public partial class MainViewModel
 
         // Talents you cast (Divine Favor: "your next heal crits") aren't always on: their points count, their
         // effect doesn't.
-        _castTalents = [];
+        var cast = new List<string>();
         if (_calcData is not null)
         {
             var active = _calcData.ActiveSpells(spells.Select(s => s.SpellId).ToList());
             var auras = _calcData.GetEffects(active.ToList());
             // Only the ones that would have changed a number (Divine Favor), not new spells (Holy Shock).
-            _castTalents = spells.Where(s => auras.TryGetValue(s.SpellId, out var e) && e.Any(x => x.Effect == 6))
+            cast = spells.Where(s => auras.TryGetValue(s.SpellId, out var e) && e.Any(x => x.Effect == 6))
                 .Select(s => s.Source).ToList();
             spells.RemoveAll(s => active.Contains(s.SpellId));
         }
-        return (spells, string.Join("/", picked));
+        return (spells, string.Join("/", picked), cast);
     }
 
     private static double? ParseStat(string text) =>

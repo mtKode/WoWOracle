@@ -74,6 +74,15 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   ("id map x y", ~1.5 MB; the zip is deleted). CMaNGOS lacks most high-level Eastern Kingdoms nodes (no Rich Thorium
   in the Eastern Plaguelands); `ImportGatherNodes` takes VMaNGOS's spots first and adds a CMaNGOS spot only where
   VMaNGOS has none of that node within a map unit (game data schema 37).
+- **Fights** (`FightLog.cs`, `MainViewModel.Fights.cs`, Calculator page): addon 0.14+ records every fight from
+  PLAYER_REGEN_DISABLED to _ENABLED (or from your first hit) as a `!WOWORACLE-FIGHT 1` block in `WoWOracleDB.fights`
+  (last 30): your export's lines (class, race, level, item, bonus, talent) and `stat=` lines read as combat starts,
+  `buffs=id:name,…`, `tgt=` per target and one `e=time;kind;spellId;spell;amount;flags;resisted;blocked;absorbed;miss;target`
+  per combat-log event of yours (D spell hit, P tick, W swing, R auto shot, M/S misses, C cast). The app keeps them in
+  user.sqlite (`fights`, newest 500) and replays each: the fight's own gear (`GearFromSlots`), talents
+  (`TalentCode.MapByName` → `TalentSpellsFromRanks`) and known buffs through `StatEngine`, then per spell
+  `DamageEngine` (looked up by id, else by name: `CalcDataService.GetCalcSpellsFor`) or `WeaponEngine.Swing` for white
+  hits, times the game's uses. "Use my in-game sheet" adds the difference to the recorded sheet as a buff.
 - **Farming** (`FarmService`, Map page): `npcs.min_gold` / `max_gold` (creature_template MinLootGold / MaxLootGold,
   game data schema 38) for the coin, plus every drop's chance × sell price (greys) or the higher of sell and auction
   price (the rest). Drops under `FarmService.SteadyChance` (5%) go to `Rare`, shown apart and left out of the

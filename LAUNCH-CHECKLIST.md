@@ -121,6 +121,15 @@ before launch).
 - [ ] Talents are Forever's (e.g. Mage Arcane top row: Wand Specialization, Arcane Focus, Improved Channeling, Missile Barrage).
 - [ ] Learned items are now in the real data (no "Learned from the game client" descriptions on common items).
 
+## 5o. Fights (app 1.2.1, addon 0.14.0)
+- [ ] `/oracle` answers in game (the addon loads). Fight a mob for 15 s+, then `/oracle fights`: 1 saved. `/osync`.
+- [ ] Calculator → **Fights**: the fight is listed (zone, target and level, length, damage, DPS). Pick it: game vs
+      calculator for damage, per second and burst; the sheet when it started; spell by spell. Melee and the spells
+      the calculator knows have numbers; procs it doesn't know are named in the notes with their damage.
+- [ ] Physical hits on a mob are lower in game (armor): the note says by how much. **Use my in-game sheet** moves the
+      calculator's numbers toward the game's. A second fight with the same gear: **Add up fights** counts both.
+- [ ] A duel or battleground fight shows under **Players**; untick **Mobs** to see only those.
+
 ## 7. Content to follow up
 - [ ] Lore for Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades, Shen'dralas, Darkspear Islands) in `src/WowCompanion.Core/Lore/zones.json`.
 - [ ] A Forever quest source (Wowhead Forever?) to replace or top up the CMaNGOS Classic quests.

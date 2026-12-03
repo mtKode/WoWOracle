@@ -271,6 +271,7 @@ public partial class MainViewModel(AppPaths paths, GameDataUpdater updater) : Ob
         UseJournal(path); // after the gear sets, so its side and zone can follow the active set
         UseMaps(path);
         SyncOwnGear(addonTexts); // your own gear from the addon, once classes and gear sets are loaded
+        ImportFights(addonTexts);
         UnhideSeenItems(path);
         _ = LoadAuctionPricesAsync(); // Auctionator's prices, if it's installed
 

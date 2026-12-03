@@ -222,13 +222,15 @@ public partial class MainViewModel
     /// The set's items per slot, with any extra stats read in game (random suffix) added to that slot's copy.
     /// Two of the same ring count twice.
     /// </summary>
-    private Dictionary<int, GearItem> SetGearBySlot(int setId)
+    private Dictionary<int, GearItem> SetGearBySlot(int setId) =>
+        GearFromSlots(_gearSets.GetItems(setId), _gearSets.GetSlotBonuses(setId), _gearSets.GetSlotEnchants(setId));
+
+    /// <summary>Items by slot with their random bonus stats and enchants added.</summary>
+    private Dictionary<int, GearItem> GearFromSlots(IReadOnlyDictionary<int, int> slots,
+        IReadOnlyDictionary<int, IReadOnlyList<ItemStat>> bonuses, IReadOnlyDictionary<int, int> enchants)
     {
         var result = new Dictionary<int, GearItem>();
         if (_calcData is null) return result;
-        var slots = _gearSets.GetItems(setId);
-        var bonuses = _gearSets.GetSlotBonuses(setId);
-        var enchants = _gearSets.GetSlotEnchants(setId);
         var items = _calcData.GetGearItems(slots.Values.Distinct().ToList()).ToDictionary(i => i.Id);
         foreach (var (slot, id) in slots)
         {

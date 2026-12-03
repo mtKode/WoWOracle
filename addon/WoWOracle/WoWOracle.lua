@@ -1703,6 +1703,179 @@ function noteNpcSpot(unit, id)
 end
 
 -- ------------------------------------------------------------------------------------------------
+-- Fights: every fight you're in (entering to leaving combat) with your hits, so the app's calculator can be checked
+-- against the game. Kept: the last FIGHT_MAX in WoWOracleDB.fights, each one text block with your gear, talents and
+-- character sheet as the fight started (the same lines as your own export), the targets, and one line per event:
+--   e=time;kind;spellId;spell;amount;flags;resisted;blocked;absorbed;miss;target
+-- kind: D spell hit, P periodic tick, W melee swing, R ranged auto shot, M spell miss, S swing miss, C cast.
+-- flags: c crit, g glancing, k crushing, o off hand. time: seconds since the fight started.
+-- ------------------------------------------------------------------------------------------------
+
+local FIGHT_MAX = 30
+local FIGHT_EVENTS_MAX = 2000
+local fight -- the fight going on, or nil
+local playerGUID
+local openerCast -- your last cast outside a fight: the one that starts it counts too
+
+local function fightStore()
+    WoWOracleDB = WoWOracleDB or {}
+    WoWOracleDB.fights = WoWOracleDB.fights or {}
+    return WoWOracleDB.fights
+end
+
+-- Your buffs right now: "spellId:name,…".
+local function playerBuffs()
+    local out = {}
+    for i = 1, 40 do
+        local name, spellId
+        if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+            local aura = try(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+            if not aura then break end
+            name, spellId = aura.name, aura.spellId
+        else
+            local n, _, _, _, _, _, _, _, _, id = try(UnitBuff, "player", i)
+            if not n then break end
+            name, spellId = n, id
+        end
+        if name then out[#out + 1] = (spellId or 0) .. ":" .. (clean(name):gsub(",", " ")) end
+    end
+    return table.concat(out, ",")
+end
+
+-- Your gear and talents lines from your saved export (kept current on gear and talent changes), without the parts
+-- that aren't needed (item data, the sheet: that's read fresh below).
+local function loadoutLines()
+    local text = WoWOracleDB and WoWOracleDB.self and WoWOracleDB.self[charKey()]
+    local lines = {}
+    if type(text) ~= "string" then return lines end
+    for line in text:gmatch("[^\n]+") do
+        local key = line:match("^(%w+)=")
+        if key and key ~= "itemdata" and key ~= "stat" and key ~= "time" then lines[#lines + 1] = line end
+    end
+    return lines
+end
+
+-- The target's index in this fight, noting its level and class while a unit token still points at it.
+local function fightTarget(guid, name)
+    if not guid or guid == "" then return 0 end
+    local index = fight.targetIndex[guid]
+    if not index then
+        local kind, id = guidInfo(guid)
+        index = #fight.targets + 1
+        fight.targetIndex[guid] = index
+        fight.targets[index] = { guid = guid, kind = kind or (guid:match("^Player") and "player") or "other", id = id or 0,
+                                 name = clean(name or ""), level = 0, class = "" }
+    end
+    local t = fight.targets[index]
+    if t.level == 0 then
+        for _, unit in ipairs({ "target", "focus", "mouseover", "targettarget" }) do
+            if UnitGUID(unit) == guid then
+                t.level = UnitLevel(unit) or 0
+                t.class = select(2, UnitClass(unit)) or ""
+                t.player = UnitIsPlayer(unit) and 1 or 0
+                t.classification = UnitClassification and UnitClassification(unit) or ""
+                break
+            end
+        end
+    end
+    return index
+end
+
+local function fightStart()
+    if fight then return end
+    playerGUID = playerGUID or UnitGUID("player")
+    local stats = {}
+    local ok, s = pcall(readStats)
+    if ok and s then
+        local keys = {}
+        for key in pairs(s) do keys[#keys + 1] = key end
+        table.sort(keys)
+        for _, key in ipairs(keys) do stats[#stats + 1] = "stat=" .. key .. ";" .. tostring(s[key]) end
+    end
+    local zone = GetRealZoneText and GetRealZoneText() or ""
+    local now = GetTime()
+    local opener = openerCast and now - openerCast.at <= 3 and openerCast or nil
+    openerCast = nil
+    fight = { start = opener and opener.at or now, time = time(), zone = zone, buffs = playerBuffs(), loadout = loadoutLines(),
+              stats = stats, events = {}, targets = {}, targetIndex = {}, damage = 0 }
+    if opener then
+        fight.events[1] = ("e=0.00;C;%d;%s;0;;0;0;0;;%d"):format(opener.spellId or 0, clean(opener.spell or ""),
+            fightTarget(opener.dest, opener.destName))
+    end
+end
+
+local function fightEvent(kind, spellId, spell, amount, flags, resisted, blocked, absorbed, miss, destGUID, destName)
+    if #fight.events >= FIGHT_EVENTS_MAX then return end
+    local t = GetTime() - fight.start
+    fight.events[#fight.events + 1] = ("e=%.2f;%s;%d;%s;%d;%s;%d;%d;%d;%s;%d"):format(t, kind, spellId or 0, clean(spell or ""),
+        amount or 0, flags or "", resisted or 0, blocked or 0, absorbed or 0, miss or "", fightTarget(destGUID, destName))
+    fight.damage = fight.damage + (amount or 0)
+    fight.last = GetTime()
+end
+
+local function onCombatLog()
+    local _, sub, _, sourceGUID = CombatLogGetCurrentEventInfo() -- most events aren't yours: no table for those
+    playerGUID = playerGUID or UnitGUID("player")
+    if sourceGUID ~= playerGUID then return end
+    local info = { CombatLogGetCurrentEventInfo() }
+    local destGUID, destName = info[8], info[9]
+    if sub == "SPELL_CAST_SUCCESS" then
+        if fight then
+            fightEvent("C", info[12], info[13], 0, "", 0, 0, 0, "", destGUID, destName)
+        else
+            openerCast = { at = GetTime(), spellId = info[12], spell = info[13], dest = destGUID, destName = destName }
+        end
+        return
+    end
+    local kind, spellId, spell, at
+    if sub == "SWING_DAMAGE" then kind, spell, at = "W", "Melee", 12
+    elseif sub == "RANGE_DAMAGE" then kind, spellId, spell, at = "R", info[12], info[13], 15
+    elseif sub == "SPELL_DAMAGE" then kind, spellId, spell, at = "D", info[12], info[13], 15
+    elseif sub == "SPELL_PERIODIC_DAMAGE" then kind, spellId, spell, at = "P", info[12], info[13], 15
+    elseif sub == "SWING_MISSED" then kind, spell, at = "S", "Melee", 12
+    elseif sub == "SPELL_MISSED" or sub == "RANGE_MISSED" or sub == "SPELL_PERIODIC_MISSED" then
+        kind, spellId, spell, at = "M", info[12], info[13], 15
+    else
+        return
+    end
+    if not fight then fightStart() end -- the first hit can come before the game says you're in combat
+    if kind == "S" or kind == "M" then
+        local missType, offHand = info[at], info[at + 1]
+        fightEvent(kind, spellId, spell, 0, offHand and "o" or "", 0, 0, 0, clean(missType or ""), destGUID, destName)
+        return
+    end
+    -- amount, overkill, school, resisted, blocked, absorbed, critical, glancing, crushing, isOffHand
+    local amount, resisted, blocked, absorbed = info[at], info[at + 3], info[at + 4], info[at + 5]
+    local flags = (info[at + 6] and "c" or "") .. (info[at + 7] and "g" or "") .. (info[at + 8] and "k" or "")
+        .. (info[at + 9] and "o" or "")
+    fightEvent(kind, spellId, spell, amount, flags, resisted, blocked, absorbed, "", destGUID, destName)
+end
+
+local function fightText(f)
+    local lines = { "!WOWORACLE-FIGHT 1", "fight=" .. f.time, "len=" .. ("%.1f"):format(f.length), "zone=" .. clean(f.zone),
+                    "build=" .. buildName(), "buffs=" .. f.buffs }
+    for _, line in ipairs(f.loadout) do lines[#lines + 1] = line end
+    for _, line in ipairs(f.stats) do lines[#lines + 1] = line end
+    for i, t in ipairs(f.targets) do
+        lines[#lines + 1] = ("tgt=%d;%s;%s;%s;%d;%s;%d;%s"):format(i, t.kind, tostring(t.id or 0), t.name, t.level or 0,
+            t.class or "", t.player or (t.kind == "player" and 1 or 0), t.classification or "")
+    end
+    for _, e in ipairs(f.events) do lines[#lines + 1] = e end
+    lines[#lines + 1] = "!END"
+    return table.concat(lines, "\n")
+end
+
+local function fightEnd()
+    local f = fight
+    fight = nil
+    if not f or f.damage <= 0 or #f.loadout == 0 then return end
+    f.length = math.max(0.1, (f.last or GetTime()) - f.start)
+    local store = fightStore()
+    store[#store + 1] = fightText(f)
+    while #store > FIGHT_MAX do table.remove(store, 1) end
+end
+
+-- ------------------------------------------------------------------------------------------------
 -- Startup
 -- ------------------------------------------------------------------------------------------------
 
@@ -1718,7 +1891,8 @@ for _, e in ipairs({ "SKILL_LINES_CHANGED", "TRADE_SKILL_SHOW", "TRADE_SKILL_UPD
                      "PLAYER_EQUIPMENT_CHANGED", "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
                      "PLAYER_LEVEL_UP", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "MERCHANT_SHOW", "LOOT_READY",
                      "LOOT_OPENED", "TRAINER_SHOW", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
-                     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED" }) do
+                     "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "COMBAT_LOG_EVENT_UNFILTERED",
+                     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     pcall(events.RegisterEvent, events, e) -- some don't exist on every client
 end
 events:SetScript("OnEvent", function(_, event, name, extra, ...)
@@ -1770,6 +1944,12 @@ events:SetScript("OnEvent", function(_, event, name, extra, ...)
         onMerchantShow()
     elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
         C_Timer.After(1, function() pcall(notePlace) end) -- the map position settles a moment after
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        pcall(onCombatLog)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        pcall(fightStart)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        pcall(fightEnd)
     elseif event == "UNIT_SPELLCAST_SENT" then
         pcall(onCastSent, name, extra, ...)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1838,9 +2018,14 @@ SlashCmdList.WOWORACLE = function(msg)
         say("saved NPCs, vendors and loot cleared (the app keeps what it already read).")
     elseif msg == "sync" then
         syncNow()
+    elseif msg == "fights" then
+        say(("%d fights saved for the app (the last %d are kept; they go to the app with /osync)."):format(#fightStore(), FIGHT_MAX))
+    elseif msg == "fights clear" then
+        WoWOracleDB.fights = {}
+        say("saved fights cleared (the app keeps the ones it already read).")
     elseif msg == "talents" then
         if captureTalentLayout(false) == 0 then say("couldn't read the talent tree.") end
     else
-        say("/oracle (you), /oracle t (inspect your target), /osync (save now for the app), /oracle talents, /oracle quests [clear], /oracle seen [clear], /oracle base, /oracle trainer, /oracle debug")
+        say("/oracle (you), /oracle t (inspect your target), /osync (save now for the app), /oracle talents, /oracle quests [clear], /oracle seen [clear], /oracle fights [clear], /oracle base, /oracle trainer, /oracle debug")
     end
 end

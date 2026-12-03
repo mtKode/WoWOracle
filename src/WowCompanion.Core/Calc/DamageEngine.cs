@@ -12,6 +12,15 @@ public sealed record DamageResult(IReadOnlyList<StatLine> Lines, IReadOnlyList<s
     public bool IsHeal => HealPerCast > 0 && ExpectedPerCast <= 0;
     /// <summary>Mana (or rage, energy) per cast after talents.</summary>
     public double Cost { get; init; }
+    /// <summary>Average normal (not crit) hit of the direct part or weapon strike; 0 when there is none.</summary>
+    public double DirectAvg { get; init; }
+    /// <summary>Average tick of the damage over time (or channeled missile); 0 when there is none.</summary>
+    public double TickAvg { get; init; }
+    /// <summary>Damage crit chance and chance to land, in percent.</summary>
+    public double CritChance { get; init; }
+    public double LandChance { get; init; }
+    /// <summary>Physical damage (armor reduces it in game; this calculator doesn't count armor).</summary>
+    public bool Physical { get; init; }
 }
 
 /// <summary>
@@ -99,7 +108,7 @@ public static class DamageEngine
 
         var lines = new List<StatLine>();
         var notes = new List<string>();
-        double expected = 0;
+        double expected = 0, directAvg = 0, tickAvg = 0;
         var channelMs = 0;
 
         // ----- direct damage -----
@@ -108,6 +117,7 @@ public static class DamageEngine
             var (min, max, avg) = Hit(e, power, physical, Flat(OpDamage), damagePct);
             var perCast = avg * (1 + critChance / 100 * critBonus) * hitChance / 100;
             expected += perCast;
+            if (directAvg == 0) directAvg = avg;
             lines.Add(new("Direct", "Hit", $"{N(min)} - {N(max)}  (avg {N(avg)})"));
             lines.Add(new("Direct", "Crit", $"{N(min * (1 + critBonus))} - {N(max * (1 + critBonus))}"));
             lines.Add(new("Direct", "Power bonus", $"+{N(power * Coefficient(e, physical))}  ({P(Coefficient(e, physical) * 100)} of {(physical ? "AP" : "SP")} {N(power)})"));
@@ -149,6 +159,7 @@ public static class DamageEngine
             var avg = (min + max) / 2;
             var perCast = avg * (1 + critChance / 100 * critBonus) * hitChance / 100;
             expected += perCast;
+            if (directAvg == 0) directAvg = avg;
 
             lines.Add(new("Weapon strike", "Weapon", $"{weaponName}: {N(wMin)} - {N(wMax)}, {D(speed)} speed"));
             lines.Add(new("Weapon strike", "Attack power bonus", $"+{N(apBonus)}  ({(isRanged ? "RAP" : "AP")} {N(ap)} / 14 x {D(apSpeed)}{(normalized ? " normalized" : "")})"));
@@ -168,6 +179,7 @@ public static class DamageEngine
             var tick = (Math.Abs(e.BasePoints) + power * e.SpellCoefficient) * (1 + (damagePct + Pct(OpDot)) / 100);
             var total = tick * ticks;
             expected += total * hitChance / 100;
+            if (tickAvg == 0) tickAvg = tick;
             lines.Add(new("Over time", "Per tick", $"{N(tick)} every {D(e.PeriodMs / 1000.0)} sec"));
             lines.Add(new("Over time", "Total", $"{N(total)} over {D(spell.DurationMs / 1000.0)} sec ({ticks} ticks)"));
             lines.Add(new("Over time", "Power bonus", $"+{N(power * e.SpellCoefficient * ticks)}  ({P(e.SpellCoefficient * ticks * 100)} total)"));
@@ -182,6 +194,7 @@ public static class DamageEngine
             var (min, max, avg) = Hit(bolt, power, physical, Flat(OpDamage), damagePct);
             var total = avg * ticks * (1 + critChance / 100 * critBonus) * hitChance / 100;
             expected += total;
+            if (tickAvg == 0) tickAvg = avg;
             channelMs = Math.Max(channelMs, spell.DurationMs);
             lines.Add(new("Channeled", "Per missile", $"{N(min)} - {N(max)}  (avg {N(avg)})"));
             lines.Add(new("Channeled", "Missiles", $"{ticks} over {D(spell.DurationMs / 1000.0)} sec"));
@@ -274,6 +287,11 @@ public static class DamageEngine
             HealPerCast = healed,
             Hps = perSecond(healed),
             Cost = cost,
+            DirectAvg = directAvg,
+            TickAvg = tickAvg,
+            CritChance = critChance,
+            LandChance = hitChance,
+            Physical = physical,
         };
     }
 

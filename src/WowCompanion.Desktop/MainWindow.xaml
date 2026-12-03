@@ -42,6 +42,7 @@
         <SolidColorBrush x:Key="Divider" Color="#33281A" />
         <SolidColorBrush x:Key="Green" Color="#1EFF00" />
         <SolidColorBrush x:Key="SetGrey" Color="#9D9D9D" />
+        <SolidColorBrush x:Key="Warn" Color="#FF7A5C" />
         <FontFamily x:Key="Serif">Palatino Linotype, Georgia, Times New Roman</FontFamily>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <!-- Window backdrop: dark leather panel, stretched so its worn edges sit on the window edges. -->
@@ -3260,14 +3261,27 @@
                 <Border Grid.Row="0" Margin="0,0,0,8" Padding="12,10" Background="{StaticResource Panel}"
                         BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="3">
                     <StackPanel>
-                        <Grid>
-                            <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <RadioButton Style="{StaticResource TabRadio}" GroupName="CalcPanel" Content="Calculator"
+                                             IsChecked="{Binding ShowCalcMain}" ToolTip="Work out spells and stats for any character" />
+                                <RadioButton Style="{StaticResource TabRadio}" GroupName="CalcPanel" Content="Fights" Margin="4,0,0,0"
+                                             IsChecked="{Binding ShowCalcFights}"
+                                             ToolTip="Fights the addon recorded, replayed through the calculator: what the game did next to what the calculator expects" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowCalcMain, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding CalcHeader}" FontSize="16" Foreground="{StaticResource Gold}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding CalcTalentLine}" FontSize="12" Foreground="{StaticResource Dim}" />
                             </StackPanel>
-                        </Grid>
+                            <StackPanel Visibility="{Binding ShowCalcFights, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Recorded fights" FontSize="16" Foreground="{StaticResource Gold}" />
+                                <TextBlock Text="Every fight you're in, with the gear, talents and buffs you had, priced by the calculator for the same casts. Where game and calculator part, the calculator has something to fix."
+                                           FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
 
                         <!-- Character: class, race, level; then gear, talents, target -->
+                        <StackPanel Visibility="{Binding ShowCalcMain, Converter={StaticResource BoolToVis}}">
                         <WrapPanel Margin="0,10,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Class" FontSize="13" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -3332,10 +3346,181 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <Grid Grid.Row="1">
+                <!-- Fights: recorded fights on the left, the chosen one (game vs calculator) on the right -->
+                <Grid Grid.Row="1" Visibility="{Binding ShowCalcFights, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="340" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                            <CheckBox IsChecked="{Binding FightVsMobs}" Content="Mobs" Foreground="{StaticResource Parchment}" />
+                            <CheckBox IsChecked="{Binding FightVsPlayers}" Content="Players" Foreground="{StaticResource Parchment}" Margin="12,0,0,0" />
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding FightListNote}" FontSize="12" Foreground="{StaticResource Dim}"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="3">
+                            <ListBox ItemsSource="{Binding FightRows}" SelectedItem="{Binding SelectedFightRow}"
+                                     ItemContainerStyle="{StaticResource RecipeItem}" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel ToolTip="{Binding Tip}">
+                                            <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Meta}" FontSize="12" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </DockPanel>
+
+                    <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
+                            CornerRadius="3" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Delete" Style="{StaticResource PillButton}" Padding="8,2"
+                                            Command="{Binding DeleteFightCommand}" VerticalAlignment="Top"
+                                            Visibility="{Binding HasFight, Converter={StaticResource BoolToVis}}" ToolTip="Forget this fight" />
+                                    <TextBlock Text="{Binding FightTitle}" FontSize="17" Foreground="{StaticResource Gold}" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding FightSubtitle}" FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                <WrapPanel Margin="0,8,0,0" Visibility="{Binding HasFight, Converter={StaticResource BoolToVis}}">
+                                    <CheckBox IsChecked="{Binding FightCombine}" Content="Add up fights with the same gear and talents"
+                                              Foreground="{StaticResource Parchment}" Margin="0,0,16,4"
+                                              ToolTip="More hits make the crit and miss numbers steadier" />
+                                    <CheckBox IsChecked="{Binding FightGameSheet}" Content="Use my in-game sheet"
+                                              Foreground="{StaticResource Parchment}" Margin="0,0,0,4"
+                                              ToolTip="Price the casts with the attack power, crit, spell power and hit the game showed when the fight started, so only the spell math is compared" />
+                                </WrapPanel>
+
+                                <!-- Summary and sheet: label, game, calculator, difference -->
+                                <Grid Margin="0,10,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="70" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="1" Text="Game" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="2" Text="Calculator" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="3" Text="Game is" FontSize="12" Foreground="{StaticResource Dim}" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding FightSummary}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="200" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="70" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Game}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding App}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock x:Name="Diff" Grid.Column="3" Text="{Binding Diff}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                                    <Setter TargetName="Diff" Property="Foreground" Value="{StaticResource Warn}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Character sheet when the fight started" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,12,0,2" />
+                                <ItemsControl ItemsSource="{Binding FightSheet}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="200" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="70" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Game}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding App}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock x:Name="Diff" Grid.Column="3" Text="{Binding Diff}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                                    <Setter TargetName="Diff" Property="Foreground" Value="{StaticResource Warn}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Per spell: game / calculator -->
+                                <TextBlock Text="Spell by spell (game / calculator)" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,14,0,2" />
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="44" />
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="54" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Spell" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="1" Text="Uses" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Casts, or swings for melee" />
+                                    <TextBlock Grid.Column="2" Text="Normal hit" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Average hit that didn't crit (or tick, for damage over time)" />
+                                    <TextBlock Grid.Column="3" Text="Crit" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="4" Text="Miss" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Misses, resists, dodges and parries" />
+                                    <TextBlock Grid.Column="5" Text="Damage" FontSize="12" Foreground="{StaticResource Dim}" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding FightSpells}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0" ToolTip="{Binding Tip}" Background="Transparent">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="44" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="54" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Uses}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Hit}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Crit}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Miss}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Damage}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock x:Name="Diff" Grid.Column="6" Text="{Binding Diff}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsOff}" Value="True">
+                                                    <Setter TargetName="Diff" Property="Foreground" Value="{StaticResource Warn}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding FightNotes}" Margin="0,12,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" Visibility="{Binding ShowCalcMain, Converter={StaticResource BoolToVis}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="320" />
                         <ColumnDefinition Width="10" />

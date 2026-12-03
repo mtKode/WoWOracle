@@ -195,6 +195,48 @@ public sealed class CalcDataService(string databasePath)
     }
 
     /// <summary>
+    /// Spells by id or by name (any class, procs too: Seal of Command's hit, a weapon's proc), for checking fights
+    /// recorded in game. By name: every rank, highest level first.
+    /// </summary>
+    public IReadOnlyList<CalcSpell> GetCalcSpellsFor(IReadOnlyCollection<int> ids, IReadOnlyCollection<string> names)
+    {
+        var result = new List<CalcSpell>();
+        if (ids.Count == 0 && names.Count == 0) return result;
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        var byName = new List<string>();
+        var i = 0;
+        foreach (var name in names)
+        {
+            command.Parameters.AddWithValue($"$n{i}", name);
+            byName.Add($"$n{i++}");
+        }
+        command.CommandText = $"""
+            SELECT s.id, s.name, s.rank, s.school_mask, s.cast_ms, s.duration_ms, s.power_cost, s.power_cost_pct,
+                   s.gcd_ms, s.spell_level, s.icon_file_id, s.class_mask,
+                   EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {HealEffects}),
+                   EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {DamageEffects})
+            FROM spells s
+            WHERE (s.id IN {(ids.Count > 0 ? In(command, ids) : "(0)")}
+                   {(byName.Count > 0 ? $"OR s.name IN ({string.Join(",", byName)})" : "")})
+              AND EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND ({DamageEffects} OR {HealEffects}))
+            ORDER BY s.name, s.spell_level DESC, s.id DESC
+            """;
+        using var r = command.ExecuteReader();
+        while (r.Read())
+        {
+            result.Add(new CalcSpell(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4),
+                r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
+                ParseMask(r.GetString(11)))
+            {
+                Heals = r.GetInt64(12) != 0,
+                Damages = r.GetInt64(13) != 0,
+            });
+        }
+        return result;
+    }
+
+    /// <summary>
     /// The spells among these that you cast yourself (a cooldown or a cost): talents like Divine Favor, whose effect
     /// is only there for the next spell after you press it, so the calculator doesn't count it as always on.
     /// </summary>

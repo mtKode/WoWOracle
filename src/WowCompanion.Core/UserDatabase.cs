@@ -182,6 +182,14 @@ public static class UserDatabase
             PRIMARY KEY (set_id, item_id)
         );
         """,
+        """
+        CREATE TABLE fights (
+            key TEXT PRIMARY KEY,
+            character TEXT NOT NULL,
+            time INTEGER NOT NULL,
+            data TEXT NOT NULL
+        );
+        """,
     ];
 
     public static void Initialize(string path)

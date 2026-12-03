@@ -60,6 +60,7 @@ updates). In game, `/reload` or restart, and tick *WoW Oracle* in the AddOns lis
 | **Where Forever's NPCs stand** | Each spot you come close to one of Forever's own NPCs (the Classic data has every spawn of the others), so the map can dot all the places it stands or roams. |
 | **Ore and herbs you gather** | The node's name and where you stood, so the map's **Ore & herbs** layer learns the spots in zones its Classic data doesn't have (Forever's own). |
 | **Trainer skills** | The skill each profession trainer teaches a recipe at, read whenever you open a trainer. The game data doesn't have it, so until then the app assumes a recipe's yellow skill (shown with **~**). |
+| **Your fights** | Every fight you're in (entering to leaving combat): your hits, crits, misses and casts, with the gear, talents, buffs and character sheet you had, for the Calculator's **Fights** tab. The last 30 are kept in game; the app keeps them all. |
 | **New quests, NPCs, vendors, loot and items** | Things the app's data doesn't have yet (new Forever zones, quests and recipes) are recorded once and added to the app: quest givers and rewards, NPCs on the map, what vendors sell, what mobs drop with a drop chance from your own kills, and the names and stats of new items you carry, craft, loot or see at a vendor. Things the app already knows are not recorded. |
 
 The game writes the addon's data when you **log out** or **/reload**; the app picks it up within seconds and says
@@ -75,6 +76,7 @@ what came in, in **Oracle's Chronicle** (the scroll at the bottom left).
 | `/oracle base` | Your base stats right now, and how many class/race/level combinations are saved |
 | `/oracle trainer` | Reads the open trainer again and says how many recipe skills are saved |
 | `/oracle quests` · `/oracle seen` | How many new quests / NPCs, vendors and loot sources are waiting for the app |
+| `/oracle fights` | How many recorded fights are waiting for the app (`/oracle fights clear` empties the list) |
 | `/oracle debug` | Prints what the client supports; handy for bug reports |
 
 To bring in someone else's character: inspect them, click **Oracle**, press Ctrl+C, then in the app go to
@@ -169,6 +171,14 @@ every spell of that kind side by side (per cast, per second, per mana, and what 
 which ones scale best with spell power, healing power or attack power. Tick **Ranks of this spell** to compare its
 ranks instead (handy for picking an efficient downrank). Compare races, and save calculations to compare later. Type your naked
 stats from the character screen for exact numbers.
+
+**Fights** (the tab next to *Calculator*): the fights the addon recorded, each replayed through the calculator with
+the gear, talents and buffs you had, for the same casts. Next to each other: the game's damage and the calculator's,
+over the whole fight, per second and in the first 6 seconds (burst); your in-game sheet (attack power, crit, spell
+power, hit) next to the calculator's; and spell by spell the average normal hit, crit %, miss % and damage. Where the
+two part, the calculator has something to fix. **Add up fights with the same gear and talents** makes crit and miss
+steadier; **Use my in-game sheet** prices the casts with the game's own numbers, so only the spell math is compared.
+Mobs give the clean comparison (their level is known); against players their armor isn't, so physical hits run lower.
 
 ### Loot (Ctrl+8)
 Dungeon and raid loot, AtlasLoot style. Search a dungeon, raid or boss, pick a boss and see its drops by type

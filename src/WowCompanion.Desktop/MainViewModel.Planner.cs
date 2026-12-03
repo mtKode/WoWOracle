@@ -407,6 +407,7 @@ public partial class MainViewModel
                     ApplyCharacterSkill();
                     QueuePlan();
                     SyncOwnGear(result.Texts);
+                    ImportFights(result.Texts);
                     if (gameDbPath.Length > 0) UnhideSeenItems(gameDbPath);
                     ReportAddonPass(result, version);
                 });

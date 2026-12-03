@@ -16,6 +16,22 @@ public static class WeaponEngine
 
     public sealed record WeaponSlot(string Label, GearItem Item, bool OffHand, bool Ranged);
 
+    /// <summary>One white swing: average normal hit, crit and miss chance (percent), and the expected damage.</summary>
+    public sealed record SwingInfo(double Avg, double Crit, double Miss, double Expected);
+
+    /// <summary>A white swing of this weapon (the same rules as Compute, without procs).</summary>
+    public static SwingInfo Swing(GearItem item, CharacterSheet sheet, bool offHand, bool ranged, bool dualWield, int targetLevelDiff)
+    {
+        var baseMiss = targetLevelDiff switch { <= 0 => 5.0, 1 => 5.5, 2 => 6.0, _ => 8.6 };
+        var speed = item.DelayMs / 1000.0;
+        var power = ranged ? sheet.RangedAttackPower : sheet.AttackPower;
+        var factor = offHand ? 0.5 : 1.0;
+        var avg = ((item.DamageMin + item.DamageMax) / 2 + power / 14 * speed) * factor;
+        var miss = Math.Max(0, baseMiss + (dualWield && !ranged ? 19 : 0) - sheet.MeleeHit);
+        var crit = Math.Clamp(sheet.MeleeCrit, 0, 100 - miss);
+        return new SwingInfo(avg, crit, miss, avg * ((100 - miss - crit) / 100 + crit / 100 * 2));
+    }
+
     public static IReadOnlyList<StatLine> Compute(
         IReadOnlyList<WeaponSlot> weapons,
         CharacterSheet sheet,
