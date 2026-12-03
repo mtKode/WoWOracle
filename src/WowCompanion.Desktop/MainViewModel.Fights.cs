@@ -14,8 +14,7 @@ public sealed record FightRow(Fight Fight, string Title, string Meta, string Tip
 public sealed record FightSummaryRow(string Label, string Game, string App, string Diff, bool IsOff);
 
 /// <summary>One spell (or melee hand) of a fight: what it did in game and what the calculator expects.</summary>
-public sealed record FightSpellRow(string Name, string Uses, string Hit, string Crit, string Miss, string Damage, string Diff,
-    bool IsOff, string Tip);
+public sealed record FightSpellRow(string Name, string Uses, string PerUse, string Damage, string Diff, bool IsOff, string Tip);
 
 /// <summary>
 /// Calculator page, "Fights": fights the addon recorded (addon 0.14+), each replayed through the calculator with the
@@ -111,12 +110,12 @@ public partial class MainViewModel
                 : when.Date == DateTime.Today.AddDays(-1) ? "yesterday " + when.ToString("HH:mm", inv)
                 : when.ToString("d MMM HH:mm", inv);
             var meta = $"{whenText} · {fight.Length.ToString("0", inv)} s · {Compact(fight.Damage)} dmg · {fight.Dps.ToString("0", inv)} DPS";
-            var tip = $"{fight.Character}, {fight.Zone}\n{fight.Events.Count(e => e.Kind == 'C')} casts, {fight.Events.Count(e => e.IsHit)} hits" +
+            var tip = $"{fight.Character}, {fight.Zone}\n{fight.Casts.Count} casts, {fight.Spells.Count} spells did damage" +
                       (fight.Buffs.Count > 0 ? $"\nBuffs: {string.Join(", ", fight.Buffs.Select(b => b.Name).Take(12))}" : "");
             FightRows.Add(new FightRow(fight, (fight.Zone.Length > 0 ? fight.Zone : "Somewhere") + vs + targets, meta, tip));
         }
         FightListNote = _fights.Count == 0
-            ? "No fights yet. The addon (0.14+) records every fight on its own: fight something for 15 seconds or more, then /osync."
+            ? "No fights yet. The addon (0.14.1+) records every fight on its own: fight something for 15 seconds or more, then /osync."
             : $"{FightRows.Count} of {_fights.Count} recorded fights. Long fights (15 s+) against one target compare best.";
         SelectedFightRow = FightRows.FirstOrDefault(r => r.Fight.Key == keep) ?? FightRows.FirstOrDefault();
     }
@@ -237,8 +236,11 @@ public partial class MainViewModel
         return effects.Count == 0 ? null : new Buff("game_sheet", "Your in-game sheet", "", effects);
     }
 
-    /// <summary>What the calculator expects of one spell row: per use, normal hit, tick, crit and miss chance.</summary>
-    private sealed record Expectation(double PerUse, double Hit, double Tick, double Crit, double Miss, bool Physical, string Source);
+    /// <summary>
+    /// What the calculator expects of one row: per cast, or per second for white hits (the damage meter doesn't count
+    /// swings); crit and land chance for the tooltip.
+    /// </summary>
+    private sealed record Expectation(double PerUse, bool PerSecond, double Crit, double Land, bool Physical, string Source);
 
     private Dictionary<string, Expectation> Expectations(IReadOnlyList<SpellTally> rows, FightCharacter c, int level, int levelDiff)
     {
@@ -251,13 +253,21 @@ public partial class MainViewModel
 
         foreach (var row in rows.Where(r => r.Melee || r.Ranged))
         {
-            var weapon = row.Ranged ? ranged : row.Name.Contains("off hand", StringComparison.Ordinal) ? offHand : mainHand;
-            if (weapon is null) continue;
-            var swing = WeaponEngine.Swing(weapon, c.Sheet, weapon == offHand, row.Ranged, dual, levelDiff);
-            result[row.Name] = new Expectation(swing.Expected, swing.Avg, 0, swing.Crit, swing.Miss, true, weapon.Name);
+            // White damage per second: both hands for melee (the damage meter has them as one).
+            var weapons = row.Ranged ? new[] { ranged } : new[] { mainHand, offHand };
+            double perSecond = 0, crit = 0, miss = 0;
+            foreach (var weapon in weapons.OfType<GearItem>())
+            {
+                var swing = WeaponEngine.Swing(weapon, c.Sheet, weapon == offHand, row.Ranged, dual, levelDiff);
+                perSecond += swing.Expected / (weapon.DelayMs / 1000.0);
+                (crit, miss) = (swing.Crit, swing.Miss);
+            }
+            if (perSecond <= 0) continue;
+            var names = string.Join(" + ", weapons.OfType<GearItem>().Select(w => w.Name));
+            result[row.Name] = new Expectation(perSecond, true, crit, 100 - miss, true, names);
         }
 
-        var spellRows = rows.Where(r => !r.Melee && !r.Ranged).ToList();
+        var spellRows = rows.Where(r => !r.Melee && !r.Ranged && r.Casts > 0).ToList();
         if (spellRows.Count == 0) return result;
         var found = _calcData.GetCalcSpellsFor(spellRows.Where(r => r.SpellId > 0).Select(r => r.SpellId).ToList(),
             spellRows.Select(r => r.Name).ToList());
@@ -271,15 +281,15 @@ public partial class MainViewModel
             if (spell is null) continue;
             var r = DamageEngine.Compute(spell, effects, c.Sheet, c.Talents, levelDiff, mainHand, ranged);
             if (r.ExpectedPerCast <= 0) continue;
-            result[row.Name] = new Expectation(r.ExpectedPerCast, r.DirectAvg, r.TickAvg, r.CritChance, 100 - r.LandChance, r.Physical,
+            result[row.Name] = new Expectation(r.ExpectedPerCast, false, r.CritChance, r.LandChance, r.Physical,
                 spell.Rank.Length > 0 ? $"{spell.Name} ({spell.Rank})" : spell.Name);
         }
         return result;
     }
 
-    /// <summary>The calculator's damage for a tally: its uses times the expected damage per use.</summary>
-    private static double Expected(SpellTally row, Expectation e) =>
-        (row.Melee || row.Ranged ? row.Attempts : row.Uses) * e.PerUse;
+    /// <summary>The calculator's damage for a row: casts (or seconds, for white hits) times what it expects of one.</summary>
+    private static double Expected(SpellTally row, Expectation e) => (e.PerSecond ? row.Seconds : row.Casts) * e.PerUse;
+    private static double ExpectedEarly(SpellTally row, Expectation e) => (e.PerSecond ? row.EarlySeconds : row.EarlyCasts) * e.PerUse;
 
     private void ShowFight()
     {
@@ -306,7 +316,7 @@ public partial class MainViewModel
 
         if (CharacterOf(fight) is not { } c || fight.Loadout is not { } export)
         {
-            FightSubtitle = "This fight has no gear and talents with it (the addon saves them once it has seen your character: log in once with addon 0.14+).";
+            FightSubtitle = "This fight has no gear and talents with it (the addon saves them once it has seen your character: log in once with addon 0.14.1+).";
             return;
         }
 
@@ -315,8 +325,7 @@ public partial class MainViewModel
             ? _fights.Where(f => f.LoadoutKey == fight.LoadoutKey && f.Character == fight.Character && (f.VsPlayer ? FightVsPlayers : FightVsMobs)).ToList()
             : [fight];
         var length = fights.Sum(f => f.Length);
-        var all = SpellTally.Merge(fights.Select(f => SpellTally.From(f.Events)));
-        var burst = SpellTally.Merge(fights.Select(f => SpellTally.From(f.Events, BurstSeconds)));
+        var all = SpellTally.Merge(fights.Select(f => SpellTally.From(f, BurstSeconds)));
 
         var target = fight.MainTarget;
         var levelDiff = target is null ? 0 : target.Level <= 0 ? 3 : Math.Clamp(target.Level - export.Level, 0, 3);
@@ -327,17 +336,15 @@ public partial class MainViewModel
                         $" · target {TargetOptions[levelDiff].ToLowerInvariant()}" +
                         (fights.Count > 1 ? $" · {fights.Count} fights with this gear and talents, {length.ToString("0", inv)} s in all" : "");
 
-        // ----- summary: whole fight, per second, burst -----
+        // ----- summary: whole fight, per second, burst (only what the calculator prices, on both sides) -----
         string N(double v) => Math.Round(v).ToString("N0", inv);
         string Pct(double game, double app) => app <= 0 ? "" : ((game / app - 1) * 100).ToString("+0;-0;0", inv) + "%";
         bool Off(double game, double app) => app > 0 && Math.Abs(game / app - 1) > 0.10;
-        double Priced(IEnumerable<SpellTally> rows) => rows.Where(r => expect.ContainsKey(r.Name)).Sum(r => (double)r.Damage);
-        double AppFor(IEnumerable<SpellTally> rows) => rows.Where(r => expect.ContainsKey(r.Name)).Sum(r => Expected(r, expect[r.Name]));
-
-        var gameAll = Priced(all);
-        var appAll = AppFor(all);
-        var gameBurst = Priced(burst);
-        var appBurst = AppFor(burst);
+        var priced = all.Where(r => expect.ContainsKey(r.Name)).ToList();
+        var gameAll = priced.Sum(r => (double)r.Damage);
+        var appAll = priced.Sum(r => Expected(r, expect[r.Name]));
+        var gameBurst = priced.Sum(r => r.EarlyDamage);
+        var appBurst = priced.Sum(r => ExpectedEarly(r, expect[r.Name]));
         var total = all.Sum(r => (double)r.Damage);
         FightSummary.Add(new FightSummaryRow("Damage", N(gameAll), N(appAll), Pct(gameAll, appAll), Off(gameAll, appAll)));
         if (length > 0)
@@ -371,41 +378,31 @@ public partial class MainViewModel
         SheetRow("Spell hit", "spellhit", own.SpellHit, true);
         SheetRow("Healing power", "heal", own.HealingPower, false);
 
-        // ----- per spell -----
-        string Pair(double game, double app, string f) => $"{game.ToString(f, inv)} / {(app > 0 || f.Contains('%') ? app.ToString(f, inv) : "—")}";
+        // ----- per spell: per cast (per second for white hits) and in all -----
         foreach (var row in all)
         {
             expect.TryGetValue(row.Name, out var e);
-            var hitText = row.Hits > 0 ? Pair(row.AvgHit, e?.Hit ?? 0, "0")
-                : row.Ticks > 0 ? "tick " + Pair(row.AvgTick, e?.Tick ?? 0, "0") : "";
-            var landed = row.Hits + row.Crits + row.Glancing;
-            var critText = landed > 0 ? $"{row.CritPct.ToString("0", inv)}% / {(e is null ? "—" : e.Crit.ToString("0", inv) + "%")}" : "";
-            var missText = row.Attempts > 0 ? $"{row.MissPct.ToString("0", inv)}% / {(e is null ? "—" : e.Miss.ToString("0", inv) + "%")}" : "";
+            var perSecond = row.Melee || row.Ranged;
+            var gamePer = perSecond ? (row.Seconds > 0 ? row.Damage / row.Seconds : 0) : row.PerCast;
+            var perText = gamePer <= 0 ? "" : $"{N(gamePer)} / {(e is null ? "—" : N(e.PerUse))}" + (perSecond ? " a sec" : "");
             var app = e is null ? 0 : Expected(row, e);
             var tip = e is null
-                ? $"{row.Name}: the calculator doesn't price this yet."
-                : $"{row.Name}, priced as {e.Source}: {N(e.PerUse)} expected per {(row.Melee || row.Ranged ? "swing" : "use")}." +
-                  (landed > 0 ? $"\n{landed} landed ({row.Crits} crits{(row.Glancing > 0 ? $", {row.Glancing} glancing" : "")}), {row.Misses} missed." : "") +
-                  (row.Ticks > 0 ? $"\n{row.Ticks} ticks." : "") +
-                  (row.PartlyResisted > 0 ? $"\n{row.PartlyResisted} hits partly resisted (counted at their full size above)." : "") +
-                  (landed is > 0 and < 20 ? "\nFew hits: the crit and miss numbers are rough." : "");
-            FightSpells.Add(new FightSpellRow(row.Name, row.Uses.ToString(inv), hitText, critText, missText,
+                ? $"{row.Name}: " + (row.Casts == 0 && !perSecond
+                    ? "no casts of it (a proc, or a spell cast under another name), so it can't be priced per cast."
+                    : "the calculator doesn't price this yet.")
+                : $"{row.Name}, priced as {e.Source}: {N(e.PerUse)} expected per {(perSecond ? "second" : "cast")}, with " +
+                  $"{e.Crit.ToString("0.#", inv)}% crit and {e.Land.ToString("0.#", inv)}% to land." +
+                  (perSecond ? "\nWhite hits per second: the damage meter doesn't count swings." : $"\n{row.Casts} casts, {N(row.PerCast)} each on average in game.");
+            FightSpells.Add(new FightSpellRow(row.Name, perSecond ? "" : row.Casts.ToString(inv), perText,
                 $"{N(row.Damage)} / {(e is null ? "—" : N(app))}", e is null ? "" : Pct(row.Damage, app), e is not null && Off(row.Damage, app), tip));
         }
 
         // ----- what the numbers don't include -----
-        var physical = all.Where(r => expect.TryGetValue(r.Name, out var e) && e.Physical && r.Hits > 0).ToList();
-        if (physical.Count > 0 && !(target?.IsPlayer ?? false))
-        {
-            var hit = physical.Sum(r => r.HitDamage);
-            var app = physical.Sum(r => r.Hits * expect[r.Name].Hit);
-            if (app > 0 && hit < app)
-                FightNotes.Add($"Physical hits are {((1 - hit / app) * 100).ToString("0", inv)}% lower in game: that's mostly the target's armor, which the calculator doesn't count yet.");
-        }
-        var glancing = all.Sum(r => r.Glancing);
-        if (glancing > 0) FightNotes.Add($"{glancing} glancing blows (white hits on a higher-level target do less): the calculator doesn't count them yet.");
+        if (!(target?.IsPlayer ?? false) && priced.Any(r => expect[r.Name].Physical && r.Damage < Expected(r, expect[r.Name])))
+            FightNotes.Add("Physical damage runs lower in game partly from the target's armor and glancing blows, which the calculator doesn't count yet.");
         if (target?.IsPlayer == true) FightNotes.Add("Against a player: their armor and resistances aren't known, so physical hits and partial resists will run lower in game.");
         if (FightGameSheet) FightNotes.Add("Priced with your in-game character sheet: a gap left is in the spell math, not the stats.");
+        FightNotes.Add("Damage per spell is the game's damage meter; crits and misses are inside the per-cast average (addons can't see single hits on this client).");
         foreach (var note in c.Notes) FightNotes.Add(note);
     }
 }

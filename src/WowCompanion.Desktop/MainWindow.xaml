@@ -3394,7 +3394,7 @@
                                 <WrapPanel Margin="0,8,0,0" Visibility="{Binding HasFight, Converter={StaticResource BoolToVis}}">
                                     <CheckBox IsChecked="{Binding FightCombine}" Content="Add up fights with the same gear and talents"
                                               Foreground="{StaticResource Parchment}" Margin="0,0,16,4"
-                                              ToolTip="More hits make the crit and miss numbers steadier" />
+                                              ToolTip="More casts make the per-cast averages steadier" />
                                     <CheckBox IsChecked="{Binding FightGameSheet}" Content="Use my in-game sheet"
                                               Foreground="{StaticResource Parchment}" Margin="0,0,0,4"
                                               ToolTip="Price the casts with the attack power, crit, spell power and hit the game showed when the fight started, so only the spell math is compared" />
@@ -3465,19 +3465,16 @@
                                 <Grid Margin="0,0,0,2">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="44" />
-                                        <ColumnDefinition Width="120" />
-                                        <ColumnDefinition Width="80" />
-                                        <ColumnDefinition Width="80" />
-                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="50" />
+                                        <ColumnDefinition Width="160" />
+                                        <ColumnDefinition Width="150" />
                                         <ColumnDefinition Width="54" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Spell" FontSize="12" Foreground="{StaticResource Dim}" />
-                                    <TextBlock Grid.Column="1" Text="Uses" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Casts, or swings for melee" />
-                                    <TextBlock Grid.Column="2" Text="Normal hit" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Average hit that didn't crit (or tick, for damage over time)" />
-                                    <TextBlock Grid.Column="3" Text="Crit" FontSize="12" Foreground="{StaticResource Dim}" />
-                                    <TextBlock Grid.Column="4" Text="Miss" FontSize="12" Foreground="{StaticResource Dim}" ToolTip="Misses, resists, dodges and parries" />
-                                    <TextBlock Grid.Column="5" Text="Damage" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="1" Text="Casts" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="2" Text="Per cast" FontSize="12" Foreground="{StaticResource Dim}"
+                                               ToolTip="Average damage per cast, crits and misses included (per second for white hits)" />
+                                    <TextBlock Grid.Column="3" Text="Damage" FontSize="12" Foreground="{StaticResource Dim}" />
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding FightSpells}">
                                     <ItemsControl.ItemTemplate>
@@ -3485,20 +3482,16 @@
                                             <Grid Margin="0,1,0,0" ToolTip="{Binding Tip}" Background="Transparent">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="44" />
-                                                    <ColumnDefinition Width="120" />
-                                                    <ColumnDefinition Width="80" />
-                                                    <ColumnDefinition Width="80" />
-                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="50" />
+                                                    <ColumnDefinition Width="160" />
+                                                    <ColumnDefinition Width="150" />
                                                     <ColumnDefinition Width="54" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Uses}" FontSize="13" Foreground="{StaticResource Parchment}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Hit}" FontSize="13" Foreground="{StaticResource Parchment}" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Crit}" FontSize="13" Foreground="{StaticResource Parchment}" />
-                                                <TextBlock Grid.Column="4" Text="{Binding Miss}" FontSize="13" Foreground="{StaticResource Parchment}" />
-                                                <TextBlock Grid.Column="5" Text="{Binding Damage}" FontSize="13" Foreground="{StaticResource Parchment}" />
-                                                <TextBlock x:Name="Diff" Grid.Column="6" Text="{Binding Diff}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding PerUse}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Damage}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock x:Name="Diff" Grid.Column="4" Text="{Binding Diff}" FontSize="13" Foreground="{StaticResource Dim}" />
                                             </Grid>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding IsOff}" Value="True">
