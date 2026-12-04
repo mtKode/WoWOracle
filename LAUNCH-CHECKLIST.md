@@ -139,7 +139,11 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
-## 5p. Sim (app 1.2.6, addon 0.14.4)
+## 5p. Sim (app 1.2.7, addon 0.14.4)
+- [ ] Your ranks: Holy Light rank 8 (not 9), Flash of Light rank 6; Exorcism and Holy Wrath start unticked ("only on
+      Undead and Demons": the spellbook has the Undead-only versions).
+- [ ] Set bonuses: with 2 pieces of Champion's Vindication the Calculator notes "Set bonuses counted" and spell power
+      is 23 higher; a proc bonus (Lightforge 5) is listed as not counted.
 - [ ] After a login with addon 0.14.4 and `/osync`: spells you don't have (Seal of Martyrdom's judgement, other
       classes' runes) start unticked with "not in your spellbook"; Light's Vigil isn't in the damage list.
 - [ ] Calculator → **Sim**: the class, race, gear, talents and target picks stay at the top; the summary shows 6 s,

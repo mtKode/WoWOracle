@@ -177,7 +177,7 @@ damage, or healing, over 6 seconds (burst), 15 seconds, a minute and three minut
 priced by the calculator, cast as often as its cast time, cooldown and the global cooldown allow, the ready spell
 that does the most per second first, with your white hits alongside. Spell by spell: per cast, casts, share, and the
 first 15 seconds cast by cast. It uses the spells in your spellbook (synced by the addon, 0.14.4+; the game data
-also holds spells WoW Forever doesn't use), and a seal's judgement only with that seal; others start unticked, as do
+also holds spells WoW Forever doesn't use) at the ranks you know, and a seal's judgement only with that seal; others start unticked, as do
 spells for a low-health or Undead target. Untick spells you don't use.
 Mana isn't counted unless you tick *Count mana* (it still says when you'd run out). It's what the character could do,
 not what a fight gives: *Fights* shows where the calculator's numbers are off.

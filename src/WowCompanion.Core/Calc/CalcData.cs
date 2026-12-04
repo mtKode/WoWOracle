@@ -41,6 +41,13 @@ public sealed record CalcSpell(
 
 public sealed record RaceInfo(int Id, string Name);
 
+/// <summary>A set bonus your gear has on: the set, how many pieces it takes, its spell and what it does.</summary>
+public sealed record ActiveSetBonus(string SetName, int Pieces, int Threshold, int SpellId, string Text)
+{
+    /// <summary>As a talent: its stats go on the sheet and its spell modifiers into the spell math.</summary>
+    public TalentSpell AsTalent() => new(SpellId, 1, $"{SetName} ({Threshold})");
+}
+
 /// <summary>Read-only queries for gear sets and the calculator.</summary>
 public sealed class CalcDataService(string databasePath)
 {
@@ -207,6 +214,7 @@ public sealed class CalcDataService(string databasePath)
         int PowerCostPct, int DurationMs, int SpellLevel)
     {
         public string Description { get; init; } = "";
+        public int[] Mask { get; init; } = [];
     }
 
     /// <summary>
@@ -220,7 +228,7 @@ public sealed class CalcDataService(string databasePath)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, name, rank, cast_ms, max(cooldown_ms, category_cooldown_ms), gcd_ms, power_cost, power_cost_pct,
-                   duration_ms, spell_level, description
+                   duration_ms, spell_level, description, class_mask
             FROM spells
             WHERE class_id = $c AND is_class_spell = 1 AND spell_level <= $level
               AND (cast_ms > 0 OR cooldown_ms > 0 OR category_cooldown_ms > 0 OR power_cost > 0 OR power_cost_pct > 0 OR gcd_ms > 0)
@@ -232,22 +240,49 @@ public sealed class CalcDataService(string databasePath)
         using var r = command.ExecuteReader();
         while (r.Read())
             result.Add(new CastSpell(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5),
-                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9)) { Description = r.GetString(10) });
+                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9)) { Description = r.GetString(10), Mask = ParseMask(r.GetString(11)) });
         return result;
     }
 
-    /// <summary>Names of the given spells.</summary>
-    public HashSet<string> SpellNames(IReadOnlyCollection<int> ids)
+    /// <summary>The set bonuses these items turn on (each set counted once per piece worn).</summary>
+    public List<ActiveSetBonus> GetSetBonuses(IReadOnlyCollection<int> itemIds)
     {
-        var result = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<ActiveSetBonus>();
+        var ids = itemIds.Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0) return result;
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            WITH worn AS (SELECT p.set_id, count(DISTINCT p.item_id) AS pieces FROM item_set_items p
+                          WHERE p.item_id IN {In(command, ids)} GROUP BY p.set_id)
+            SELECT t.name, w.pieces, b.threshold, b.spell_id, COALESCE(NULLIF(s.description, ''), s.name, '')
+            FROM worn w JOIN item_sets t ON t.id = w.set_id
+            JOIN item_set_bonuses b ON b.set_id = w.set_id AND b.threshold <= w.pieces
+            LEFT JOIN spells s ON s.id = b.spell_id
+            ORDER BY t.name, b.threshold
+            """;
+        using var r = command.ExecuteReader();
+        while (r.Read())
+            result.Add(new ActiveSetBonus(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetString(4)));
+        return result;
+    }
+
+    /// <summary>Per spell name, the ranks among the given spells ("" for a spell without ranks).</summary>
+    public Dictionary<string, HashSet<string>> SpellRanks(IReadOnlyCollection<int> ids)
+    {
+        var result = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (ids.Count == 0) return result;
         using var connection = Open();
         foreach (var chunk in ids.Distinct().Chunk(400))
         {
             using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT DISTINCT name FROM spells WHERE id IN {In(command, chunk)}";
+            command.CommandText = $"SELECT name, rank FROM spells WHERE id IN {In(command, chunk)}";
             using var r = command.ExecuteReader();
-            while (r.Read()) result.Add(r.GetString(0));
+            while (r.Read())
+            {
+                if (!result.TryGetValue(r.GetString(0), out var ranks)) result[r.GetString(0)] = ranks = new HashSet<string>(StringComparer.Ordinal);
+                ranks.Add(r.GetString(1));
+            }
         }
         return result;
     }

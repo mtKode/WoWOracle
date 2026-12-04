@@ -445,6 +445,9 @@ public partial class MainViewModel
         _calcGear = bySlot.OrderBy(x => x.Key).Select(x => x.Value).ToList();
         _calcMainHand = bySlot.GetValueOrDefault(GearSlots.MainHand);
         _calcOffHand = bySlot.GetValueOrDefault(GearSlots.OffHand);
+        // Set bonuses count like talents: stats on the sheet, spell modifiers in the spell math.
+        var setBonuses = _calcData.GetSetBonuses(_calcGear.Select(i => i.Id).ToList());
+        _talentSpells = _talentSpells.Concat(setBonuses.Select(b => b.AsTalent())).ToList();
         _calcRanged = bySlot.GetValueOrDefault(18);
         var spellIds = _calcGear.SelectMany(x => x.EquipSpells.Concat(x.OnHitSpells)).Concat(_talentSpells.Select(t => t.SpellId)).ToList();
         _effects = _calcData.GetEffects(spellIds);
@@ -472,6 +475,7 @@ public partial class MainViewModel
         foreach (var note in _sheet.Notes) CalcNotes.Add(note);
         if (_castTalents.Count > 0)
             CalcNotes.Add($"Not counted, you cast them: {string.Join(", ", _castTalents)}.");
+        foreach (var note in SetBonusNotes(setBonuses, _effects)) CalcNotes.Add(note);
         if (gearSet is not null && GameSheetNote(gearSet, cls.Id) is { } inGame) CalcNotes.Add(inGame);
 
         // Gear page: what the selected gear set alone adds.
@@ -507,6 +511,22 @@ public partial class MainViewModel
         Compare("crit", "melee crit", _sheet.MeleeCrit, "%");
         Compare("scrit", "spell crit", _sheet.SpellCrit, "%");
         return parts.Count == 0 ? null : $"In game, level {set.Level}: {string.Join(", ", parts)}.";
+    }
+
+    /// <summary>
+    /// What your set bonuses do in the calculator: counted (stats, spell modifiers), or not yet (procs, triggered
+    /// damage and the like).
+    /// </summary>
+    private static IEnumerable<string> SetBonusNotes(IReadOnlyList<ActiveSetBonus> bonuses, IReadOnlyDictionary<int, List<EffectRow>> effects)
+    {
+        if (bonuses.Count == 0) yield break;
+        string Short(ActiveSetBonus b) => $"{b.SetName} ({b.Threshold}): {b.Text.Trim()}";
+        // Counted: stat auras and spell modifiers the stat and spell math read; the rest (procs, triggers) isn't yet.
+        bool Counted(ActiveSetBonus b) => (effects.GetValueOrDefault(b.SpellId) ?? []).Any(e => e.Effect == 6 && e.Aura is not (4 or 42 or 109 or 23));
+        var counted = bonuses.Where(Counted).ToList();
+        var not = bonuses.Where(b => !Counted(b)).ToList();
+        if (counted.Count > 0) yield return "Set bonuses counted: " + string.Join("; ", counted.Select(Short));
+        if (not.Count > 0) yield return "Set bonuses not counted yet (procs and triggered effects): " + string.Join("; ", not.Select(Short));
     }
 
     /// <summary>Gear page totals: the Gear page's selected set on its own (no character).</summary>

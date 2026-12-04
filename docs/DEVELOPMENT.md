@@ -85,7 +85,12 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   recast while it runs; off-GCD spells (busy 0) go at the same moment. White hits per second from `WeaponEngine.Swing`.
   Choices are saved per class and mode as the `sim:{class}:{damage|heal}` setting. Your spellbook: addon 0.14.4 adds
   `known=id,…` (C_SpellBook skill lines, else the old spell tabs) to your own export; `SyncOwnGear` keeps it as
-  `known:{class}`, and spells whose name isn't there (a judgement: its seal) start unticked. For damage, a spell whose
+  `known:{class}`, and spells whose name isn't there (a judgement: its seal) start unticked; per name only the ranks
+  you know count, and your spell's own id (else the one you press at that rank) beats a same-rank rune or book
+  version (`exact` 2/1/0). Cooldowns take talents' and set bonuses' spell modifier 11 (flat and %).
+- **Set bonuses** (`CalcDataService.GetSetBonuses`, `ActiveSetBonus.AsTalent`): the bonuses your worn pieces turn on
+  are added to the talent spells (Calculator and Fights), so stat auras land on the sheet and spell modifiers
+  (107/108) in `DamageEngine`. Procs and triggers (auras 4, 23, 42, 109) are listed as not counted yet. For damage, a spell whose
   pressed spell is cast on a "friendly target" (Light's Vigil: its damage comes when Holy Shock hits) is left out.
 - **Fights** (`FightLog.cs`, `MainViewModel.Fights.cs`, Calculator page): WoW Forever runs the newer client's addon
   rules: no COMBAT_LOG_EVENT_UNFILTERED (registering it is blocked: "WoWOracle has been blocked from an action only

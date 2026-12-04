@@ -110,8 +110,10 @@ public static class SimEngine
     public static (List<SimSpell> Spells, List<SimSkipped> Skipped) Build(
         CalcDataService data, int classId, int level, CharacterSheet sheet, IReadOnlyList<TalentSpell> talents,
         int levelDiff, GearItem? mainHand, GearItem? ranged, bool healing, IReadOnlySet<string> turnedOff,
-        IReadOnlySet<string> turnedOn, IReadOnlySet<string>? known = null)
+        IReadOnlySet<string> turnedOn, IReadOnlyCollection<int>? knownIds = null)
     {
+        // Your spellbook: per name the ranks you know.
+        var known = knownIds is { Count: > 0 } ? data.SpellRanks(knownIds) : null;
         var spells = new List<SimSpell>();
         var skipped = new List<SimSkipped>();
         var all = data.GetCalcSpells(classId, level).Where(s => healing ? s.Heals : s.Damages).ToList();
@@ -122,6 +124,9 @@ public static class SimEngine
         foreach (var group in all.GroupBy(s => s.Name))
         {
             var name = group.Key;
+            // In your spellbook: the spell, or for a seal's judgement the seal (its rank is the judgement's).
+            var bookName = name.StartsWith("Judgement of ", StringComparison.Ordinal) ? "Seal of " + name["Judgement of ".Length..] : name;
+            var bookRanks = known?.GetValueOrDefault(bookName);
             if (name.StartsWith("Seal of ", StringComparison.Ordinal))
             {
                 skipped.Add(new SimSkipped(name, "a seal: its damage comes with your hits (not counted yet); its judgement is a spell of its own", false));
@@ -129,6 +134,8 @@ public static class SimEngine
             }
 
             SimSpell? best = null;
+            var bestExact = 0;
+            var bestDescription = "";
             foreach (var spell in group)
             {
                 // The spell you press for this one: itself, the same name and rank, or Judgement for a seal's judgement.
@@ -138,6 +145,9 @@ public static class SimEngine
                         : pressed.FirstOrDefault(p => p.Name == name && p.Rank == spell.Rank)
                           ?? (spell.Rank.Length == 0 ? pressed.FirstOrDefault(p => p.Name == name) : null);
                 if (press is null || press.DurationMs < 0) continue; // a lasting buff (Righteous Fury), not a cast
+                // Only the ranks you know (a rune or book version of the same name is another spell).
+                if (bookRanks is not null && !bookRanks.Contains(spell.Rank) && !knownIds!.Contains(spell.Id) && !knownIds.Contains(press.Id)
+                    && !(spell.Rank.Length == 0 && bookRanks.Contains(""))) continue;
                 if (!healing && press.Description.Contains("friendly target", StringComparison.OrdinalIgnoreCase)
                     && !press.Description.Contains("enemy", StringComparison.OrdinalIgnoreCase)) continue; // cast on a friend
                 var r = DamageEngine.Compute(spell, effects, sheet, talents, healing ? 0 : levelDiff, mainHand, ranged);
@@ -152,11 +162,20 @@ public static class SimEngine
                 var spreadMs = ticks > 1 ? press.DurationMs : r.SpreadMs;
                 var source = (spell.Rank.Length > 0 ? spell.Rank : spell.Name) + (ticks > 1 ? $", {ticks} hits a cast" : "")
                              + (press.Name != name ? $", cast with {press.Name}" : "");
-                var candidate = new SimSpell(name, source, amount * ticks, castMs, busyMs, press.CooldownMs, spreadMs, cost)
+                var candidate = new SimSpell(name, source, amount * ticks, castMs, busyMs, Cooldown(press), spreadMs, cost)
                 {
                     Group = press.Name,
                 };
-                if (best is null || candidate.Amount > best.Amount) best = candidate;
+                // Your very spell (its id, or the one you press at that rank, is in your spellbook) beats a same-rank
+                // version from the game data (a rune's Exorcism hits any target; yours only Undead and Demons).
+                // 2: the spell itself is in your spellbook; 1: the one you press at that rank (a damage or heal part).
+                var exact = knownIds is null ? 0 : knownIds.Contains(spell.Id) ? 2 : knownIds.Contains(press.Id) && press.Rank == spell.Rank ? 1 : 0;
+                if (best is null || exact > bestExact || (exact == bestExact && candidate.Amount > best.Amount))
+                {
+                    best = candidate;
+                    bestExact = exact;
+                    bestDescription = spell.Description.Length > 0 ? spell.Description : press.Description;
+                }
             }
             if (best is null)
             {
@@ -164,14 +183,12 @@ public static class SimEngine
                 continue;
             }
 
-            var description = group.First().Description;
+            var description = bestDescription;
             var condition = description.Contains("20% or less health", StringComparison.OrdinalIgnoreCase) ? "only below 20% health"
                 : description.Contains("Undead or Demon", StringComparison.OrdinalIgnoreCase)
                   || description.Contains("Undead and Demon", StringComparison.OrdinalIgnoreCase) ? "only on Undead and Demons"
                 : null;
-            // In your spellbook: the spell, or for a seal's judgement the seal.
-            var bookName = name.StartsWith("Judgement of ", StringComparison.Ordinal) ? "Seal of " + name["Judgement of ".Length..] : name;
-            if (known is not null && !known.Contains(bookName) && !turnedOn.Contains(name))
+            if (known is not null && bookRanks is null && !turnedOn.Contains(name))
             {
                 skipped.Add(new SimSkipped(name, bookName == name ? "not in your spellbook" : $"{bookName} isn't in your spellbook", true));
                 continue;
@@ -184,5 +201,26 @@ public static class SimEngine
             spells.Add(best);
         }
         return (spells, skipped);
+
+        // The cooldown after talents and set bonuses that shorten it (spell modifier 11: Improved Judgement).
+        double Cooldown(CalcDataService.CastSpell press)
+        {
+            double flat = 0, pct = 0;
+            foreach (var talent in talents)
+                foreach (var e in effects.GetValueOrDefault(talent.SpellId) ?? [])
+                {
+                    if (e.Effect != 6 || e.Aura is not (107 or 108) || e.Misc0 != 11 || !Overlaps(e.Mask, press.Mask)) continue;
+                    if (e.Aura == 107) flat += talent.Amount(e);
+                    else pct += talent.Amount(e);
+                }
+            return Math.Max(0, (press.CooldownMs + flat) * (1 + pct / 100));
+        }
+    }
+
+    private static bool Overlaps(int[] a, int[] b)
+    {
+        for (var i = 0; i < Math.Min(a.Length, b.Length); i++)
+            if ((a[i] & b[i]) != 0) return true;
+        return false;
     }
 }

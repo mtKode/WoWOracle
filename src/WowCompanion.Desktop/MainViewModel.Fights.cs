@@ -180,7 +180,10 @@ public partial class MainViewModel
         if (cast.Count > 0) notes.Add($"Talents you cast aren't counted as always on: {string.Join(", ", cast)}.");
 
         var items = gear.OrderBy(x => x.Key).Select(x => x.Value).ToList();
+        var setBonuses = _calcData.GetSetBonuses(items.Select(i => i.Id).ToList());
+        talents = talents.Concat(setBonuses.Select(b => b.AsTalent())).ToList();
         var effects = _calcData.GetEffects(items.SelectMany(x => x.EquipSpells.Concat(x.OnHitSpells)).Concat(talents.Select(t => t.SpellId)).ToList());
+        notes.AddRange(SetBonusNotes(setBonuses, effects));
 
         // Buffs the calculator knows, by name.
         var buffs = new List<Buff>();

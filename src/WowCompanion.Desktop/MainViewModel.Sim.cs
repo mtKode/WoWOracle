@@ -140,7 +140,7 @@ public partial class MainViewModel
         // Your spellbook from the addon (0.14.4+), for this class.
         var knownIds = (_gearSets.GetSetting($"known:{classId}") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(x => int.TryParse(x, out var id) ? id : 0).Where(id => id > 0).ToList();
-        var known = knownIds.Count > 0 ? _calcData!.SpellNames(knownIds) : null;
+        var known = knownIds.Count > 0 ? knownIds : null;
         var (spells, skipped) = SimEngine.Build(_calcData!, classId, CalcLevel, sheet, _talentSpells, TargetLevelDiff,
             _calcMainHand, _calcRanged, SimHealing, off, on, known);
         var (white, whiteSource) = SimWhite(classId);
