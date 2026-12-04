@@ -3265,11 +3265,14 @@
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
                                 <RadioButton Style="{StaticResource TabRadio}" GroupName="CalcPanel" Content="Calculator"
                                              IsChecked="{Binding ShowCalcMain}" ToolTip="Work out spells and stats for any character" />
+                                <RadioButton Style="{StaticResource TabRadio}" GroupName="CalcPanel" Content="Sim" Margin="4,0,0,0"
+                                             IsChecked="{Binding ShowCalcSim}"
+                                             ToolTip="Potential damage or healing of this character over 6 seconds to 3 minutes, from the spell data" />
                                 <RadioButton Style="{StaticResource TabRadio}" GroupName="CalcPanel" Content="Fights" Margin="4,0,0,0"
                                              IsChecked="{Binding ShowCalcFights}"
                                              ToolTip="Fights the addon recorded, replayed through the calculator: what the game did next to what the calculator expects" />
                             </StackPanel>
-                            <StackPanel Visibility="{Binding ShowCalcMain, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Visibility="{Binding ShowCalcCharacter, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding CalcHeader}" FontSize="16" Foreground="{StaticResource Gold}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding CalcTalentLine}" FontSize="12" Foreground="{StaticResource Dim}" />
                             </StackPanel>
@@ -3280,8 +3283,8 @@
                             </StackPanel>
                         </DockPanel>
 
-                        <!-- Character: class, race, level; then gear, talents, target -->
-                        <StackPanel Visibility="{Binding ShowCalcMain, Converter={StaticResource BoolToVis}}">
+                        <!-- Character: class, race, level; then gear, talents, target (Calculator and Sim) -->
+                        <StackPanel Visibility="{Binding ShowCalcCharacter, Converter={StaticResource BoolToVis}}">
                         <WrapPanel Margin="0,10,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <TextBlock Text="Class" FontSize="13" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -3349,6 +3352,127 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <!-- Sim: the calculator's character, potential damage or healing over time -->
+                <Grid Grid.Row="1" Visibility="{Binding ShowCalcSim, Converter={StaticResource BoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="320" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
+                            CornerRadius="3" Padding="14,12">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource TabRadio}" GroupName="SimMode" Content="Damage" IsChecked="{Binding SimDamage}" />
+                                    <RadioButton Style="{StaticResource TabRadio}" GroupName="SimMode" Content="Healing" Margin="4,0,0,0"
+                                                 IsChecked="{Binding SimHealing}" />
+                                </StackPanel>
+                                <CheckBox IsChecked="{Binding SimLimitMana}" Content="Count mana" Foreground="{StaticResource Parchment}" Margin="0,10,0,0"
+                                          ToolTip="Off: every cast is affordable (potential). On: casts wait for mana, with mana per 5 coming back." />
+                                <TextBlock Text="Spells" FontSize="16" Foreground="{StaticResource Gold}" Margin="0,12,0,2" />
+                                <TextBlock Text="Untick a spell you don't have or don't use. Best first." FontSize="12"
+                                           Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            </StackPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding SimToggles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsOn}" Margin="0,2,0,2" ToolTip="{Binding Detail}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                    <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
+                            CornerRadius="3" Padding="14,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SimTitle}" FontSize="17" Foreground="{StaticResource Gold}" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding SimSummary}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="100" />
+                                                    <ColumnDefinition Width="100" />
+                                                    <ColumnDefinition Width="100" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Burst}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Short}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Minute}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Long}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Spell by spell (over 1 minute)" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,14,0,2" />
+                                <Grid Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="54" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Spell" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="1" Text="Per cast" FontSize="12" Foreground="{StaticResource Dim}"
+                                               ToolTip="Expected per cast, crits and misses in" />
+                                    <TextBlock Grid.Column="2" Text="Per sec busy" FontSize="12" Foreground="{StaticResource Dim}"
+                                               ToolTip="Per cast over the time it keeps you busy (cast time or global cooldown): the order spells are picked in" />
+                                    <TextBlock Grid.Column="3" Text="Casts" FontSize="12" Foreground="{StaticResource Dim}"
+                                               ToolTip="Casts in 15 seconds / in 1 minute" />
+                                    <TextBlock Grid.Column="4" Text="In 1 min" FontSize="12" Foreground="{StaticResource Dim}" />
+                                    <TextBlock Grid.Column="5" Text="Share" FontSize="12" Foreground="{StaticResource Dim}" />
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding SimSpells}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0" ToolTip="{Binding Tip}" Background="Transparent">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="54" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding PerCast}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding PerSecond}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Casts}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Amount}" FontSize="13" Foreground="{StaticResource Parchment}" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Share}" FontSize="13" Foreground="{StaticResource Dim}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="The first 15 seconds" FontSize="12" Foreground="{StaticResource Gold}" Margin="0,14,0,2" />
+                                <TextBox Style="{StaticResource CopyText}" Text="{Binding SimOpening, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" />
+                                <ItemsControl ItemsSource="{Binding SimNotes}" Margin="0,12,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
 
                 <!-- Fights: recorded fights on the left, the chosen one (game vs calculator) on the right -->
                 <Grid Grid.Row="1" Visibility="{Binding ShowCalcFights, Converter={StaticResource BoolToVis}}">

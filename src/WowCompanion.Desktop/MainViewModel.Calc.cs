@@ -28,6 +28,7 @@ public partial class MainViewModel
     private Dictionary<int, List<EffectRow>> _effects = new();
     private List<GearItem> _calcGear = [];
     private GearItem? _calcMainHand;
+    private GearItem? _calcOffHand;
     private GearItem? _calcRanged;
     private bool _characterLoaded;
 
@@ -443,6 +444,7 @@ public partial class MainViewModel
         var bySlot = gearSet is null ? new Dictionary<int, GearItem>() : SetGearBySlot(gearSet.Id);
         _calcGear = bySlot.OrderBy(x => x.Key).Select(x => x.Value).ToList();
         _calcMainHand = bySlot.GetValueOrDefault(GearSlots.MainHand);
+        _calcOffHand = bySlot.GetValueOrDefault(GearSlots.OffHand);
         _calcRanged = bySlot.GetValueOrDefault(18);
         var spellIds = _calcGear.SelectMany(x => x.EquipSpells.Concat(x.OnHitSpells)).Concat(_talentSpells.Select(t => t.SpellId)).ToList();
         _effects = _calcData.GetEffects(spellIds);
@@ -482,6 +484,7 @@ public partial class MainViewModel
             FilterCalcSpells();
         }
         ComputeDamage();
+        RunSim();
     }
 
     /// <summary>

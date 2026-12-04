@@ -41,11 +41,16 @@ public partial class MainViewModel
     public ObservableCollection<string> FightNotes { get; } = [];
 
     /// <summary>The Calculator page shows recorded fights instead of the calculator.</summary>
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowCalcMain))] private bool _showCalcFights;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowCalcMain), nameof(ShowCalcCharacter))] private bool _showCalcFights;
     public bool ShowCalcMain
     {
-        get => !ShowCalcFights;
-        set { if (value) ShowCalcFights = false; }
+        get => !ShowCalcFights && !ShowCalcSim;
+        set
+        {
+            if (!value) return;
+            ShowCalcFights = false;
+            ShowCalcSim = false;
+        }
     }
 
     [ObservableProperty] private FightRow? _selectedFightRow;

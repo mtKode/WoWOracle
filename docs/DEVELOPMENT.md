@@ -74,6 +74,16 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   ("id map x y", ~1.5 MB; the zip is deleted). CMaNGOS lacks most high-level Eastern Kingdoms nodes (no Rich Thorium
   in the Eastern Plaguelands); `ImportGatherNodes` takes VMaNGOS's spots first and adds a CMaNGOS spot only where
   VMaNGOS has none of that node within a map unit (game data schema 37).
+- **Sim** (`SimEngine.cs`, `MainViewModel.Sim.cs`, Calculator page): `SimEngine.Build` takes the class's damage
+  (or heal) spells (`GetCalcSpells`), per name the best rank priced by `DamageEngine`, with cast time, cooldown
+  (`max(cooldown_ms, category_cooldown_ms)`), global cooldown and cost from the spell you press (`GetCastSpells`:
+  itself, the same name and rank for Forever's split damage/heal parts, `Judgement` for a seal's judgement;
+  Consecration's area counts `Ticks` hits). Spells pressed with the same button share a cooldown (`Group`). Left out:
+  seals, parts nothing presses, lasting buffs (duration -1), placeholders under 5, and (until ticked) spells whose
+  description needs a target below 20% health or Undead/Demon. `SimEngine.Run` is greedy: each moment the ready spell
+  with the most per busy second (cast time or GCD); a DoT/HoT counts the share that lands in the time and can't be
+  recast while it runs; off-GCD spells (busy 0) go at the same moment. White hits per second from `WeaponEngine.Swing`.
+  Choices are saved per class and mode as the `sim:{class}:{damage|heal}` setting.
 - **Fights** (`FightLog.cs`, `MainViewModel.Fights.cs`, Calculator page): WoW Forever runs the newer client's addon
   rules: no COMBAT_LOG_EVENT_UNFILTERED (registering it is blocked: "WoWOracle has been blocked from an action only
   available to the Blizzard UI", addon 0.14.0), and combat values can be secret (`issecretvalue`). So addon 0.14.1+

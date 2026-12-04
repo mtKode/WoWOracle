@@ -172,7 +172,15 @@ which ones scale best with spell power, healing power or attack power. Tick **Ra
 ranks instead (handy for picking an efficient downrank). Compare races, and save calculations to compare later. Type your naked
 stats from the character screen for exact numbers.
 
-**Fights** (the tab next to *Calculator*): the fights the addon recorded, each replayed through the calculator with
+**Sim** (the tab next to *Calculator*, same character, gear, talents, buffs and target): the character's potential
+damage, or healing, over 6 seconds (burst), 15 seconds, a minute and three minutes. Every spell at your best rank,
+priced by the calculator, cast as often as its cast time, cooldown and the global cooldown allow, the ready spell
+that does the most per second first, with your white hits alongside. Spell by spell: per cast, casts, share, and the
+first 15 seconds cast by cast. Untick spells you don't have; spells for a low-health or Undead target start unticked.
+Mana isn't counted unless you tick *Count mana* (it still says when you'd run out). It's what the character could do,
+not what a fight gives: *Fights* shows where the calculator's numbers are off.
+
+**Fights** (the tab next to *Sim*): the fights the addon recorded, each replayed through the calculator with
 the gear, talents and buffs you had, for the same casts. Next to each other: the game's damage and the calculator's,
 over the whole fight, per second and in the first 6 seconds (burst); your in-game sheet (attack power, crit, spell
 power, hit) next to the calculator's; and spell by spell the casts, damage per cast (per second for white hits) and

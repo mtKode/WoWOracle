@@ -34,6 +34,9 @@ public sealed record CalcSpell(
     public bool Heals { get; init; }
     /// <summary>Deals damage.</summary>
     public bool Damages { get; init; }
+    /// <summary>The longer of the spell's own and its category's cooldown, ms.</summary>
+    public int CooldownMs { get; init; }
+    public string Description { get; init; } = "";
 }
 
 public sealed record RaceInfo(int Id, string Name);
@@ -165,6 +168,7 @@ public sealed class CalcDataService(string databasePath)
         command.CommandText = $"""
             SELECT s.id, s.name, s.rank, s.school_mask, s.cast_ms, s.duration_ms, s.power_cost, s.power_cost_pct,
                    s.gcd_ms, s.spell_level, s.icon_file_id, s.class_mask,
+                   max(s.cooldown_ms, s.category_cooldown_ms), s.description,
                    EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {HealEffects}),
                    EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {DamageEffects})
             FROM spells s
@@ -187,10 +191,45 @@ public sealed class CalcDataService(string databasePath)
                 r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
                 ParseMask(r.GetString(11)))
             {
-                Heals = r.GetInt64(12) != 0,
-                Damages = r.GetInt64(13) != 0,
+                CooldownMs = r.GetInt32(12),
+                Description = r.GetString(13),
+                Heals = r.GetInt64(14) != 0,
+                Damages = r.GetInt64(15) != 0,
             });
         }
+        return result;
+    }
+
+    /// <summary>
+    /// A spell you press, as the rotation needs it: cast time, cooldown, global cooldown, cost and duration.
+    /// </summary>
+    public sealed record CastSpell(int Id, string Name, string Rank, int CastMs, int CooldownMs, int GcdMs, int PowerCost,
+        int PowerCostPct, int DurationMs, int SpellLevel);
+
+    /// <summary>
+    /// The class spells you press up to this level (they have a cast time, a cooldown, a cost or a global cooldown).
+    /// WoW Forever splits some spells into the one you press and separate damage and heal parts of the same name and
+    /// rank (Holy Shock, Consecration): the rotation takes the cost and cooldown from the one you press.
+    /// </summary>
+    public IReadOnlyList<CastSpell> GetCastSpells(int classId, int level)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, name, rank, cast_ms, max(cooldown_ms, category_cooldown_ms), gcd_ms, power_cost, power_cost_pct,
+                   duration_ms, spell_level
+            FROM spells
+            WHERE class_id = $c AND is_class_spell = 1 AND spell_level <= $level
+              AND (cast_ms > 0 OR cooldown_ms > 0 OR category_cooldown_ms > 0 OR power_cost > 0 OR power_cost_pct > 0 OR gcd_ms > 0)
+            ORDER BY name, spell_level DESC, id DESC
+            """;
+        command.Parameters.AddWithValue("$c", classId);
+        command.Parameters.AddWithValue("$level", level);
+        var result = new List<CastSpell>();
+        using var r = command.ExecuteReader();
+        while (r.Read())
+            result.Add(new CastSpell(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5),
+                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9)));
         return result;
     }
 
@@ -232,6 +271,7 @@ public sealed class CalcDataService(string databasePath)
         command.CommandText = $"""
             SELECT s.id, s.name, s.rank, s.school_mask, s.cast_ms, s.duration_ms, s.power_cost, s.power_cost_pct,
                    s.gcd_ms, s.spell_level, s.icon_file_id, s.class_mask,
+                   max(s.cooldown_ms, s.category_cooldown_ms), s.description,
                    EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {HealEffects}),
                    EXISTS (SELECT 1 FROM spell_effects e WHERE e.spell_id = s.id AND {DamageEffects})
             FROM spells s
@@ -247,8 +287,10 @@ public sealed class CalcDataService(string databasePath)
                 r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
                 ParseMask(r.GetString(11)))
             {
-                Heals = r.GetInt64(12) != 0,
-                Damages = r.GetInt64(13) != 0,
+                CooldownMs = r.GetInt32(12),
+                Description = r.GetString(13),
+                Heals = r.GetInt64(14) != 0,
+                Damages = r.GetInt64(15) != 0,
             });
         }
         return result;

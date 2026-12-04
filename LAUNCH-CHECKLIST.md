@@ -139,6 +139,15 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
+## 5p. Sim (app 1.2.5)
+- [ ] Calculator → **Sim**: the class, race, gear, talents and target picks stay at the top; the summary shows 6 s,
+      15 s, 1 min and 3 min with per second, mana used and when you'd run out.
+- [ ] Paladin damage: one judgement at a time (Judgement of Command with Seal of Command's rank), Consecration
+      "8 hits a cast" every 8 s, Hammer of Wrath unticked (below 20% health). Ticking it adds it.
+- [ ] Untick a spell: it leaves the rotation and stays unticked after a restart (per class, damage and healing apart).
+- [ ] **Healing**: Holy Light, Flash of Light, Holy Shock; no white hits. **Count mana** makes the minute shorter on casts.
+- [ ] Changing gear, talents or buffs on the Calculator tab changes the sim.
+
 ## 7. Content to follow up
 - [ ] Lore for Forever's new zones (Mount Hyjal, Zephras Isle, Riverglades, Shen'dralas, Darkspear Islands) in `src/WowCompanion.Core/Lore/zones.json`.
 - [ ] A Forever quest source (Wowhead Forever?) to replace or top up the CMaNGOS Classic quests.

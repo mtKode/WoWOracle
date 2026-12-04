@@ -12,6 +12,12 @@ public sealed record DamageResult(IReadOnlyList<StatLine> Lines, IReadOnlyList<s
     public bool IsHeal => HealPerCast > 0 && ExpectedPerCast <= 0;
     /// <summary>Mana (or rage, energy) per cast after talents.</summary>
     public double Cost { get; init; }
+    /// <summary>Cast time after talents (the channel for channeled spells), ms: when the spell lands.</summary>
+    public double CastTimeMs { get; init; }
+    /// <summary>How long the damage or healing takes to land in full (a damage or heal over time), ms; 0 at once.</summary>
+    public double SpreadMs { get; init; }
+    /// <summary>How long a cast keeps you busy (cast time after talents, the channel, or the global cooldown), ms.</summary>
+    public double BusyMs { get; init; }
     /// <summary>Average normal (not crit) hit of the direct part or weapon strike; 0 when there is none.</summary>
     public double DirectAvg { get; init; }
     /// <summary>Average tick of the damage over time (or channeled missile); 0 when there is none.</summary>
@@ -252,6 +258,7 @@ public static class DamageEngine
         var damages = expected > 0 || own.Any(e => e.Effect is 2 or WeaponFlat or WeaponPercent or WeaponSchool or WeaponNormalized || (e.Effect == 6 && e.Aura is 3 or 23));
         var heals = healed > 0;
         var timeMs = channelMs > 0 ? channelMs : Math.Max(castMs, spell.GcdMs > 0 ? spell.GcdMs : 1500);
+        var busyMs = timeMs;
         var dotOnly = own.All(e => e.Effect != 2) && channelMs == 0 && own.Any(e => e.Aura == 3);
         var hotOnly = !damages && directHeals.Count == 0 && hots.Count > 0;
         if ((dotOnly || hotOnly) && spell.DurationMs > 0) timeMs = spell.DurationMs;
@@ -287,6 +294,9 @@ public static class DamageEngine
             HealPerCast = healed,
             Hps = perSecond(healed),
             Cost = cost,
+            BusyMs = busyMs,
+            CastTimeMs = channelMs > 0 ? channelMs : castMs,
+            SpreadMs = (dotOnly || hotOnly) && spell.DurationMs > 0 ? spell.DurationMs : 0,
             DirectAvg = directAvg,
             TickAvg = tickAvg,
             CritChance = critChance,
