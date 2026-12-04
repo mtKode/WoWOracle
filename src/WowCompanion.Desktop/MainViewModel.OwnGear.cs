@@ -34,6 +34,9 @@ public partial class MainViewModel
             int? reselect = null;
             foreach (var (name, (export, text, _)) in exports)
             {
+                // Your spellbook, for the sim (per class: the newest character of that class).
+                if (export.KnownSpells.Count > 0)
+                    _gearSets.SetSetting($"known:{export.ClassId}", string.Join(",", export.KnownSpells));
                 var key = $"autogear:{name}";
                 var fingerprint = Fingerprint(text);
                 if (_gearSets.GetSetting(key) == fingerprint) continue; // nothing changed since the last sync

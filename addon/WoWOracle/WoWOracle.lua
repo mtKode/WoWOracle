@@ -408,6 +408,40 @@ end
 -- Export text
 -- ------------------------------------------------------------------------------------------------
 
+-- Your spellbook's spell ids (the app's sim uses only spells you have: the game data holds spells WoW Forever
+-- doesn't use).
+local function knownSpells()
+    local ids, seen = {}, {}
+    local function add(id)
+        if type(id) == "number" and not (issecretvalue and issecretvalue(id)) and id > 0 and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo
+        and C_SpellBook.GetSpellBookItemInfo then
+        local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+        for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
+            local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+            if type(info) == "table" and info.itemIndexOffset and info.numSpellBookItems then
+                for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                    local item = C_SpellBook.GetSpellBookItemInfo(i, bank)
+                    if type(item) == "table" then add(item.spellID or item.actionID) end
+                end
+            end
+        end
+    elseif GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+        for tab = 1, GetNumSpellTabs() do
+            local _, _, offset, count = GetSpellTabInfo(tab)
+            for i = (offset or 0) + 1, (offset or 0) + (count or 0) do
+                local kind, id = GetSpellBookItemInfo(i, BOOKTYPE_SPELL or "spell")
+                if kind == "SPELL" then add(id) end
+            end
+        end
+    end
+    return ids
+end
+
 local function buildExport(unit, isInspect)
     -- Forever characters have a surname ("Varnehan Burntoe"); UnitName returns it as the second value,
     -- where other clients put the realm. Keep both words as the name, and take the realm from the client.
@@ -453,6 +487,8 @@ local function buildExport(unit, isInspect)
         lines[#lines + 1] = ("talent=%s;%d;%s;%s"):format(clean(t.name), t.rank, t.spell or "", t.node or (t.tab and (t.tab .. "/" .. t.tier .. "/" .. t.col)) or "")
     end
     if not isInspect then
+        local ok, known = pcall(knownSpells)
+        if ok and #known > 0 then lines[#lines + 1] = "known=" .. table.concat(known, ",") end
         local stats = readStats()
         local keys = {}
         for key in pairs(stats) do keys[#keys + 1] = key end
@@ -1760,7 +1796,7 @@ local function loadoutLines()
     if type(text) ~= "string" then return lines end
     for line in text:gmatch("[^\n]+") do
         local key = line:match("^(%w+)=")
-        if key and key ~= "itemdata" and key ~= "stat" and key ~= "time" then lines[#lines + 1] = line end
+        if key and key ~= "itemdata" and key ~= "stat" and key ~= "time" and key ~= "known" then lines[#lines + 1] = line end
     end
     return lines
 end

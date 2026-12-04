@@ -103,12 +103,14 @@ public static class SimEngine
     /// The rotation's spells for a character: per spell name the best rank you could cast, priced by the calculator,
     /// with the cost, cooldown and cast time of the spell you press. Left out (with why): seals (their damage is a
     /// proc on your hits; the judgement counts), parts nothing presses, spells that need a low-health, Undead or
-    /// Demon target (unless picked), and those turned off.
+    /// Demon target (unless picked), spells not in your spellbook (when <paramref name="known"/> is given: the game data
+    /// holds spells WoW Forever doesn't use; a seal's judgement needs the seal), and those turned off. For damage, a
+    /// spell you cast on a friend (Light's Vigil) is left out: its damage comes when another spell hits.
     /// </summary>
     public static (List<SimSpell> Spells, List<SimSkipped> Skipped) Build(
         CalcDataService data, int classId, int level, CharacterSheet sheet, IReadOnlyList<TalentSpell> talents,
         int levelDiff, GearItem? mainHand, GearItem? ranged, bool healing, IReadOnlySet<string> turnedOff,
-        IReadOnlySet<string> turnedOn)
+        IReadOnlySet<string> turnedOn, IReadOnlySet<string>? known = null)
     {
         var spells = new List<SimSpell>();
         var skipped = new List<SimSkipped>();
@@ -136,6 +138,8 @@ public static class SimEngine
                         : pressed.FirstOrDefault(p => p.Name == name && p.Rank == spell.Rank)
                           ?? (spell.Rank.Length == 0 ? pressed.FirstOrDefault(p => p.Name == name) : null);
                 if (press is null || press.DurationMs < 0) continue; // a lasting buff (Righteous Fury), not a cast
+                if (!healing && press.Description.Contains("friendly target", StringComparison.OrdinalIgnoreCase)
+                    && !press.Description.Contains("enemy", StringComparison.OrdinalIgnoreCase)) continue; // cast on a friend
                 var r = DamageEngine.Compute(spell, effects, sheet, talents, healing ? 0 : levelDiff, mainHand, ranged);
                 var amount = healing ? r.HealPerCast : r.ExpectedPerCast;
                 if (amount < 5) continue; // placeholders ("heals for 1")
@@ -165,6 +169,13 @@ public static class SimEngine
                 : description.Contains("Undead or Demon", StringComparison.OrdinalIgnoreCase)
                   || description.Contains("Undead and Demon", StringComparison.OrdinalIgnoreCase) ? "only on Undead and Demons"
                 : null;
+            // In your spellbook: the spell, or for a seal's judgement the seal.
+            var bookName = name.StartsWith("Judgement of ", StringComparison.Ordinal) ? "Seal of " + name["Judgement of ".Length..] : name;
+            if (known is not null && !known.Contains(bookName) && !turnedOn.Contains(name))
+            {
+                skipped.Add(new SimSkipped(name, bookName == name ? "not in your spellbook" : $"{bookName} isn't in your spellbook", true));
+                continue;
+            }
             if (turnedOff.Contains(name) || (condition is not null && !turnedOn.Contains(name)))
             {
                 skipped.Add(new SimSkipped(name, turnedOff.Contains(name) ? "turned off" : condition!, true));

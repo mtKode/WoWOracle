@@ -83,7 +83,8 @@ public partial class MainViewModel
         if (_loadingSimToggles || CalcClass is not { } cls) return;
         var (_, wasOn) = SimChoices(cls.Id);
         var parts = SimToggles.Where(t => !t.IsOn).Select(t => "off:" + t.Name)
-            .Concat(SimToggles.Where(t => t.IsOn && (wasOn.Contains(t.Name) || t.Detail.StartsWith("only ", StringComparison.Ordinal)))
+            .Concat(SimToggles.Where(t => t.IsOn && (wasOn.Contains(t.Name) || t.Detail.StartsWith("only ", StringComparison.Ordinal)
+                                                     || t.Detail.Contains("spellbook", StringComparison.Ordinal)))
                 .Select(t => "on:" + t.Name));
         _gearSets.SetSetting(SimSettingKey(cls.Id), string.Join("|", parts));
         RunSim();
@@ -136,8 +137,12 @@ public partial class MainViewModel
         var inv = CultureInfo.InvariantCulture;
         var sheet = _sheet!;
         var (off, on) = SimChoices(classId);
+        // Your spellbook from the addon (0.14.4+), for this class.
+        var knownIds = (_gearSets.GetSetting($"known:{classId}") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x, out var id) ? id : 0).Where(id => id > 0).ToList();
+        var known = knownIds.Count > 0 ? _calcData!.SpellNames(knownIds) : null;
         var (spells, skipped) = SimEngine.Build(_calcData!, classId, CalcLevel, sheet, _talentSpells, TargetLevelDiff,
-            _calcMainHand, _calcRanged, SimHealing, off, on);
+            _calcMainHand, _calcRanged, SimHealing, off, on, known);
         var (white, whiteSource) = SimWhite(classId);
         var mp5 = sheet.Totals[Stat.Mp5];
 
@@ -203,6 +208,9 @@ public partial class MainViewModel
             SimNotes.Add("Mana isn't counted (tick Count mana to make casts wait for it): \"Would run out at\" is when you'd be empty, with mana per 5 back.");
         if (!SimHealing && classId == 2)
             SimNotes.Add("Judgements share Judgement's cooldown (one seal at a time); the seal's own damage on your hits isn't counted yet.");
+        SimNotes.Add(known is null
+            ? "Your spellbook isn't synced for this class yet (addon 0.14.4+, log in and /osync): untick spells you don't have."
+            : "Spells not in your spellbook (synced from the game) start unticked.");
         SimNotes.Add("To see where these numbers are off, compare with your recorded fights (Fights).");
     }
 }

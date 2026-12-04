@@ -17,6 +17,8 @@ public sealed record CharacterExport(
 {
     /// <summary>Items as the game client describes them (addon 0.3+).</summary>
     public IReadOnlyList<LearnedItem> ItemData { get; init; } = [];
+    /// <summary>Your spellbook's spell ids (yourself, addon 0.14.4+).</summary>
+    public IReadOnlyList<int> KnownSpells { get; init; } = [];
 }
 
 /// <summary>
@@ -29,6 +31,7 @@ public sealed record CharacterExport(
 /// bonus=slot;type:value,…                 (extra stats of that copy, e.g. a random suffix)
 /// itemdata=id;quality;ilvl;…;stats;name   (the client's own item data)
 /// stat=key;value                          (yourself only)
+/// known=spellId,spellId,…                 (your spellbook, yourself only)
 /// !END
 /// </code>
 /// Unknown keys are ignored so newer addon versions still import.
@@ -64,6 +67,7 @@ public static class CharacterImport
         var stats = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var bonuses = new Dictionary<int, string>();
         var itemData = new List<LearnedItem>();
+        var known = new List<int>();
         var ended = false;
 
         foreach (var raw in lines.Skip(1))
@@ -89,6 +93,10 @@ public static class CharacterImport
                     break;
                 case "bonus" when parts.Length >= 2 && Int(parts[0]) > 0:
                     bonuses[Int(parts[0])] = parts[1];
+                    break;
+                case "known":
+                    foreach (var id in value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                        if (int.TryParse(id, out var spellId) && spellId > 0) known.Add(spellId);
                     break;
                 case "itemdata":
                     if (LearnedItem.Parse(value) is { } data) itemData.Add(data);
@@ -118,7 +126,7 @@ public static class CharacterImport
             Part(race, 2, s => s) is { Length: > 0 } rn ? rn : Part(race, 0, s => s),
             string.Equals(values.GetValueOrDefault("source"), "inspect", StringComparison.OrdinalIgnoreCase),
             values.GetValueOrDefault("talents") ?? "",
-            items, talents, stats) { ItemData = itemData };
+            items, talents, stats) { ItemData = itemData, KnownSpells = known };
         if (export.ClassId <= 0)
         {
             error = "The export has no class. Is it from the WoW Oracle addon?";

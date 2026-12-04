@@ -204,7 +204,10 @@ public sealed class CalcDataService(string databasePath)
     /// A spell you press, as the rotation needs it: cast time, cooldown, global cooldown, cost and duration.
     /// </summary>
     public sealed record CastSpell(int Id, string Name, string Rank, int CastMs, int CooldownMs, int GcdMs, int PowerCost,
-        int PowerCostPct, int DurationMs, int SpellLevel);
+        int PowerCostPct, int DurationMs, int SpellLevel)
+    {
+        public string Description { get; init; } = "";
+    }
 
     /// <summary>
     /// The class spells you press up to this level (they have a cast time, a cooldown, a cost or a global cooldown).
@@ -217,7 +220,7 @@ public sealed class CalcDataService(string databasePath)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT id, name, rank, cast_ms, max(cooldown_ms, category_cooldown_ms), gcd_ms, power_cost, power_cost_pct,
-                   duration_ms, spell_level
+                   duration_ms, spell_level, description
             FROM spells
             WHERE class_id = $c AND is_class_spell = 1 AND spell_level <= $level
               AND (cast_ms > 0 OR cooldown_ms > 0 OR category_cooldown_ms > 0 OR power_cost > 0 OR power_cost_pct > 0 OR gcd_ms > 0)
@@ -229,7 +232,23 @@ public sealed class CalcDataService(string databasePath)
         using var r = command.ExecuteReader();
         while (r.Read())
             result.Add(new CastSpell(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5),
-                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9)));
+                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9)) { Description = r.GetString(10) });
+        return result;
+    }
+
+    /// <summary>Names of the given spells.</summary>
+    public HashSet<string> SpellNames(IReadOnlyCollection<int> ids)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (ids.Count == 0) return result;
+        using var connection = Open();
+        foreach (var chunk in ids.Distinct().Chunk(400))
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT DISTINCT name FROM spells WHERE id IN {In(command, chunk)}";
+            using var r = command.ExecuteReader();
+            while (r.Read()) result.Add(r.GetString(0));
+        }
         return result;
     }
 
