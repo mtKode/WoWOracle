@@ -114,7 +114,8 @@ of the text to step onto the chips: **← →** pick one, **Del** removes it, **
 (double-click to edit) or its ×.
 
 In the results: **Shift+Enter** (or Shift+click) puts the item in your current gear set, **Ctrl+Enter** (or
-Ctrl+click) adds its recipe to your craft list.
+Ctrl+click) adds its recipe to your craft list, **Ctrl+Shift+Enter** (or Ctrl+Shift+click, also in the loot lists, or
+*Add to upgrade list* on the item) puts it on the gear set's upgrade list with where it comes from.
 
 **Season of Discovery leftovers** and test items are in Forever's game files but not in the game, so they're hidden.
 The checkbox at the top of the **?** card shows them again.
@@ -250,6 +251,7 @@ and every message the app showed. It opens by itself when there's news.
 | **Enter** | Open the highlighted result |
 | **Shift+Enter / Shift+click** | Put the item in your gear set |
 | **Ctrl+Enter / Ctrl+click** | Add its recipe to your craft list |
+| **Ctrl+Shift+Enter / Ctrl+Shift+click** | Put the item on your gear set's upgrade list |
 | **← at the start of the search text** | Step onto the filter chips (then ← → Del Enter) |
 | **Hold left Alt** | Compare the item under the mouse with your gear set |
 | **Esc** | Close the list / clear the search |

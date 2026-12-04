@@ -297,6 +297,12 @@ public partial class MainWindow : FluentWindow
             _vm.AddHighlightedToGear();
             e.Handled = true;
         }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            // Ctrl+Shift+Enter: put the highlighted item on the gear set's upgrade list.
+            _vm.AddHighlightedToUpgradeList();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
         {
             // Ctrl+Enter: queue the recipe that makes the highlighted item.
@@ -325,8 +331,15 @@ public partial class MainWindow : FluentWindow
         if (container?.DataContext is not ItemRow row) return;
 
         // Shift+click: add to gear set. Ctrl+click: add its recipe to the craft list. The list stays open.
+        // Ctrl+Shift+click: put it on the gear set's upgrade list.
         if (Keyboard.Modifiers == ModifierKeys.Shift) { _vm.AddRowToGear(row); e.Handled = true; return; }
         if (Keyboard.Modifiers == ModifierKeys.Control) { _vm.AddRowToCraft(row); e.Handled = true; return; }
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && !row.IsSuggestion)
+        {
+            _vm.AddItemIdToUpgradeList(row.Id, row.Name);
+            e.Handled = true;
+            return;
+        }
         if (row.IsSuggestion)
         {
             _vm.AcceptSuggestion(row);
@@ -609,7 +622,8 @@ public partial class MainWindow : FluentWindow
             };
             if (id == 0) continue;
 
-            if (Keyboard.Modifiers == ModifierKeys.Shift) _vm.AddItemIdToGear(id, name);
+            if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) _vm.AddItemIdToUpgradeList(id, name);
+            else if (Keyboard.Modifiers == ModifierKeys.Shift) _vm.AddItemIdToGear(id, name);
             else if (Keyboard.Modifiers == ModifierKeys.Control) _vm.AddRowToCraft(new ItemRow(id, name, "", CompareColors.Neutral));
             else _vm.OpenItem(id);
             e.Handled = true;

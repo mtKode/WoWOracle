@@ -139,6 +139,11 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
+## 5t. Upgrade list from search (app 1.3.0)
+- [ ] Search an item, Ctrl+Shift+Enter on it: a toast says it's on the set's upgrade list; Gear → Upgrade list shows
+      it in its slot with its source (quest, drop, vendor).
+- [ ] Ctrl+Shift+click in the search list and in the loot lists does the same; the item page has *Add to upgrade list*.
+
 ## 5s. Gear set compare and saved sets (app 1.2.10)
 - [ ] Calculator → Sim → **Add a gear set**: the calculator's set comes first; add up to three, then the button hides.
       Each column has a picker and ✕; the picks stay after a restart.

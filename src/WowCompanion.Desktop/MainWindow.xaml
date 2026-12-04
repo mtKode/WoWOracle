@@ -1025,6 +1025,7 @@
                                 <Run Text="Enter" Foreground="{StaticResource Gold}" /><Run Text=" open   " />
                                 <Run Text="Shift+Enter / Shift+click" Foreground="{StaticResource Gold}" /><Run Text=" add to gear set   " />
                                 <Run Text="Ctrl+Enter / Ctrl+click" Foreground="{StaticResource Gold}" /><Run Text=" add recipe to craft list   " />
+                                <Run Text="Ctrl+Shift+Enter / Ctrl+Shift+click" Foreground="{StaticResource Gold}" /><Run Text=" add to upgrade list   " />
                                 <Run Text="Esc" Foreground="{StaticResource Gold}" /><Run Text=" close" />
                             </TextBlock>
                             <TextBlock FontSize="12" Foreground="{StaticResource Dim}" Margin="0,3,0,0">
@@ -1082,6 +1083,7 @@
                                 <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Enter" Foreground="{StaticResource Gold}" /><Run Text="   open the highlighted item" Foreground="{StaticResource Parchment}" /></TextBlock>
                                 <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Shift+Enter / Shift+click" Foreground="{StaticResource Gold}" /><Run Text="   add it to the gear set (Gear page)" Foreground="{StaticResource Parchment}" /></TextBlock>
                                 <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Ctrl+Enter / Ctrl+click" Foreground="{StaticResource Gold}" /><Run Text="   add its recipe to the craft list" Foreground="{StaticResource Parchment}" /></TextBlock>
+                                <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Ctrl+Shift+Enter / Ctrl+Shift+click" Foreground="{StaticResource Gold}" /><Run Text="   put it on the gear set's upgrade list" Foreground="{StaticResource Parchment}" /></TextBlock>
                                 <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="Esc" Foreground="{StaticResource Gold}" /><Run Text="   close the list; again to clear the search" Foreground="{StaticResource Parchment}" /></TextBlock>
                                 <TextBlock TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="/" Foreground="{StaticResource Gold}" /><Run Text="   jump to the search from anywhere;  Ctrl+Shift+_ shows or hides the app" Foreground="{StaticResource Parchment}" /></TextBlock>
                         </StackPanel>
@@ -1104,7 +1106,7 @@
                     <TextBlock Text="Search for an item or a quest to see its details." FontFamily="{DynamicResource Serif}"
                                FontSize="18" Foreground="{StaticResource Dim}" TextAlignment="Center"
                                TextWrapping="Wrap" />
-                    <TextBlock Text="Tab or the arrow keys move through the results. Enter opens one, Shift+Enter adds it to your gear set, Ctrl+Enter queues its recipe, Esc closes the list, / starts a new search."
+                    <TextBlock Text="Tab or the arrow keys move through the results. Enter opens one, Shift+Enter adds it to your gear set, Ctrl+Enter queues its recipe, Ctrl+Shift+Enter puts it on the upgrade list, Esc closes the list, / starts a new search."
                                FontSize="12" Foreground="{StaticResource Dim}" Opacity="0.8" TextAlignment="Center"
                                TextWrapping="Wrap" Margin="0,10,0,0" />
                 </StackPanel>
@@ -1376,6 +1378,9 @@
                                 <Button Content="Add to gear set" Style="{StaticResource PillButton}" Margin="0,8,0,0"
                                         ToolTip="{Binding DataContext.GearSetLabel, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Command="{Binding DataContext.AddSelectedToGearCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Button Content="Add to upgrade list" Style="{StaticResource PillButton}" Margin="0,8,0,0"
+                                        ToolTip="On the gear set's upgrade list, with where it comes from (Ctrl+Shift+Enter in the search list)"
+                                        Command="{Binding DataContext.AddSelectedToUpgradeListCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <Button Content="Copy as text" Style="{StaticResource PillButton}" Margin="0,8,0,0"
                                         Command="{Binding DataContext.CopyItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </StackPanel>

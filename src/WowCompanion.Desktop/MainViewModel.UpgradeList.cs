@@ -92,6 +92,43 @@ public partial class MainViewModel
         : source.StartsWith("World drop", StringComparison.Ordinal) ? SourceColors.Rare
         : SourceColors.Normal;
 
+    /// <summary>
+    /// Any item (search, item page, loot lists) → the gear set's upgrade list, in the first slot it fits, with where it
+    /// comes from. Ctrl+Shift+Enter or Ctrl+Shift+click in the search list.
+    /// </summary>
+    public void AddItemIdToUpgradeList(int itemId, string name)
+    {
+        if (_calcData is null) return;
+        var slots = GearSlots.SlotsFor(_calcData.GetInventoryType(itemId));
+        if (slots.Length == 0)
+        {
+            Toast($"{name} can't be equipped.");
+            return;
+        }
+        if (SelectedGearSet is null) NewGearSet();
+        if (SelectedGearSet is not { } set) return;
+        var side = set.RaceId > 0 ? QuestService.SideOf(1 << (set.RaceId - 1)) : "";
+        var raceBit = set.RaceId > 0 ? 1 << (set.RaceId - 1) : 0;
+        var source = "";
+        try { source = _upgradeFinder?.Sources([itemId], side, raceBit).GetValueOrDefault(itemId)?.Text ?? ""; }
+        catch (Exception ex) { Log("Upgrade list source failed: " + ex.Message, "warn"); }
+        _upgradeList.Add(set.Id, itemId, slots[0], source, "");
+        RefreshUpgradeList();
+        Toast($"{name} is on {set.Name}'s upgrade list.");
+    }
+
+    public void AddHighlightedToUpgradeList()
+    {
+        if (HighlightIndex >= 0 && HighlightIndex < Results.Count && Results[HighlightIndex] is { IsSuggestion: false } row)
+            AddItemIdToUpgradeList(row.Id, row.Name);
+    }
+
+    [RelayCommand]
+    private void AddSelectedToUpgradeList()
+    {
+        if (Selected is not null) AddItemIdToUpgradeList(Selected.Id, Selected.Name);
+    }
+
     /// <summary>Upgrade finder → the gear set's upgrade list.</summary>
     [RelayCommand]
     private void AddUpgradeToList(UpgradeRow? row)
