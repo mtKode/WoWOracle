@@ -145,11 +145,22 @@ public static class StatEngine
         }
 
         var talents = new StatBag();
+        // Power as a share of a stat, added once the stats are known: (aura, school mask, stat index, percent).
+        // Champion of the Light (paladin, spell damage 12% of Intellect per rank), Mental Quickness (shaman, spell
+        // damage and healing), Mental Dexterity (shaman, attack power of Intellect).
+        var fromStats = new List<(int Aura, int Schools, int Stat, double Pct)>();
         foreach (var talent in input.Talents)
         {
             foreach (var e in input.Effects.GetValueOrDefault(talent.SpellId) ?? new List<EffectRow>())
             {
                 if (e.Effect != 6 || e.Aura is 107 or 108) continue;
+                if (e.Aura is 174 or 175 or 212 or 268 or 598)
+                {
+                    // 174 spell damage (misc0 schools, misc1 stat); 175 healing, 212 ranged and 268 / 598 melee attack
+                    // power (misc0 stat).
+                    fromStats.Add((e.Aura, e.Misc0, e.Aura == 174 ? e.Misc1 : e.Misc0, talent.Amount(e)));
+                    continue;
+                }
                 // Talents that only touch certain spells (a class mask) are spell modifiers, not stats.
                 if (e.Mask.Any(m => m != 0) && e.Aura is not (29 or 137)) continue;
                 talents.AddAura(e.Aura, e.Misc0, talent.Amount(e));
@@ -178,6 +189,18 @@ public static class StatEngine
             values[i] = Math.Floor((naked + totals[primary[i]]) * multiplier);
         }
         var (str, agi, sta, intel, spi) = (values[0], values[1], values[2], values[3], values[4]);
+        foreach (var (aura, schools, stat, pct) in fromStats)
+        {
+            if (stat is < 0 or > 4) continue;
+            var amount = Math.Floor(values[stat] * pct / 100);
+            switch (aura)
+            {
+                case 174: totals.AddAura(13, schools == 0 ? 126 : schools, amount); break;
+                case 175: totals.Add(Stat.Healing, amount); break;
+                case 212: totals.Add(Stat.RangedAttackPower, amount); break;
+                case 268 or 598: totals.Add(Stat.AttackPower, amount); break;
+            }
+        }
 
         var (baseHealth, baseMana) = CharacterBase.BaseVitals(input.ClassId, input.Level);
         var health = baseHealth + Math.Max(0, sta - 20) * 10 + Math.Min(sta, 20) + totals[Stat.Health];

@@ -139,6 +139,11 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
+## 5q. Power from Intellect (app 1.2.8)
+- [ ] Paladin with Champion of the Light 5/5: the sheet's spell power is 60% of Intellect higher (healing isn't).
+- [ ] Shaman: Mental Quickness 2/2 adds 30% of Intellect to spell damage and healing; Mental Dexterity 3/3 adds
+      100% of Intellect to attack power.
+
 ## 5p. Sim (app 1.2.7, addon 0.14.4)
 - [ ] Your ranks: Holy Light rank 8 (not 9), Flash of Light rank 6; Exorcism and Holy Wrath start unticked ("only on
       Undead and Demons": the spellbook has the Undead-only versions).

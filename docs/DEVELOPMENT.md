@@ -88,6 +88,9 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   `known:{class}`, and spells whose name isn't there (a judgement: its seal) start unticked; per name only the ranks
   you know count, and your spell's own id (else the one you press at that rank) beats a same-rank rune or book
   version (`exact` 2/1/0). Cooldowns take talents' and set bonuses' spell modifier 11 (flat and %).
+- **Power from a stat** (`StatEngine`): talent auras 174 (spell damage, misc0 schools, misc1 stat), 175 (healing),
+  212 / 268 / 598 (ranged / melee attack power; misc0 stat) are added once the stats are known, at the talent's
+  rank value (`talent_points`: Champion of the Light 12% of Intellect per rank, Mental Quickness, Mental Dexterity).
 - **Set bonuses** (`CalcDataService.GetSetBonuses`, `ActiveSetBonus.AsTalent`): the bonuses your worn pieces turn on
   are added to the talent spells (Calculator and Fights), so stat auras land on the sheet and spell modifiers
   (107/108) in `DamageEngine`. Procs and triggers (auras 4, 23, 42, 109) are listed as not counted yet. For damage, a spell whose
