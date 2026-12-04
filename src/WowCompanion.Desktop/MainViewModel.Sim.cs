@@ -109,6 +109,14 @@ public partial class MainViewModel
         return (perSecond, string.Join(" + ", names));
     }
 
+    /// <summary>Your spellbook from the addon (0.14.4+) for this class, or null when it isn't synced.</summary>
+    private List<int>? KnownSpellIds(int classId)
+    {
+        var ids = (_gearSets.GetSetting($"known:{classId}") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x, out var id) ? id : 0).Where(id => id > 0).ToList();
+        return ids.Count > 0 ? ids : null;
+    }
+
     private void RunSim()
     {
         if (!ShowCalcSim) return;
@@ -137,10 +145,7 @@ public partial class MainViewModel
         var inv = CultureInfo.InvariantCulture;
         var sheet = _sheet!;
         var (off, on) = SimChoices(classId);
-        // Your spellbook from the addon (0.14.4+), for this class.
-        var knownIds = (_gearSets.GetSetting($"known:{classId}") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(x => int.TryParse(x, out var id) ? id : 0).Where(id => id > 0).ToList();
-        var known = knownIds.Count > 0 ? knownIds : null;
+        var known = KnownSpellIds(classId);
         var (spells, skipped) = SimEngine.Build(_calcData!, classId, CalcLevel, sheet, _talentSpells, TargetLevelDiff,
             _calcMainHand, _calcRanged, SimHealing, off, on, known);
         var (white, whiteSource) = SimWhite(classId);
@@ -207,7 +212,9 @@ public partial class MainViewModel
         if (!SimLimitMana && sheet.Mana > 0)
             SimNotes.Add("Mana isn't counted (tick Count mana to make casts wait for it): \"Would run out at\" is when you'd be empty, with mana per 5 back.");
         if (!SimHealing && classId == 2)
-            SimNotes.Add("Judgements share Judgement's cooldown (one seal at a time); the seal's own damage on your hits isn't counted yet.");
+            SimNotes.Add(_calcMainHand is { IsWeapon: true }
+                ? "Seals are cast for their holy damage on your hits (one at a time, every 30 s); a judgement goes off only while its seal is on, and they share Judgement's cooldown. Seal of Command at 7 procs a minute (assumed)."
+                : "Pick gear with a main-hand weapon for your seals' damage on hit and white hits.");
         SimNotes.Add(known is null
             ? "Your spellbook isn't synced for this class yet (addon 0.14.4+, log in and /osync): untick spells you don't have."
             : "Spells not in your spellbook (synced from the game) start unticked.");

@@ -13,6 +13,8 @@ public sealed record EffectRow(
     public int Target { get; init; }
     /// <summary>SpellEffect.MiscValue[1]: the stat for "% of a stat" auras (174, 175).</summary>
     public int Misc1 { get; init; }
+    /// <summary>How many times the effect's spell stacks (Vengeance: 5); 0 when it doesn't.</summary>
+    public int SpellMaxStacks { get; init; }
 }
 
 public sealed record GearItem(
@@ -138,7 +140,8 @@ public sealed class CalcDataService(string databasePath)
                 using var command = connection.CreateCommand();
                 command.CommandText = $"""
                     SELECT e.spell_id, e.idx, e.effect, e.aura, e.base_points, e.variance, e.sp_coef, e.ap_coef,
-                           e.period_ms, e.trigger_spell, e.misc0, e.class_mask, e.chain_targets, e.target, e.misc1
+                           e.period_ms, e.trigger_spell, e.misc0, e.class_mask, e.chain_targets, e.target, e.misc1,
+                           COALESCE((SELECT s.max_stacks FROM spells s WHERE s.id = e.spell_id), 0)
                     FROM spell_effects e WHERE e.spell_id IN {In(command, chunk)}
                     ORDER BY e.spell_id, e.idx
                     """;
@@ -152,6 +155,7 @@ public sealed class CalcDataService(string databasePath)
                         ChainTargets = r.GetInt32(12),
                         Target = r.GetInt32(13),
                         Misc1 = r.GetInt32(14),
+                        SpellMaxStacks = r.GetInt32(15),
                     };
                     if (!result.TryGetValue(row.SpellId, out var list)) result[row.SpellId] = list = [];
                     list.Add(row);

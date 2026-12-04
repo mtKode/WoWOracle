@@ -286,6 +286,15 @@ public partial class MainViewModel
             result[row.Name] = new Expectation(perSecond, true, crit, 100 - miss, true, names);
         }
 
+        // Seals: their holy damage on your hits, per second (the damage meter has them as a row without casts).
+        if (!healing && rows.Any(r => r.Name.StartsWith("Seal of ", StringComparison.Ordinal)))
+        {
+            var seals = SealEngine.Seals(_calcData, c.Sheet.ClassId, level, c.Sheet, c.Talents, mainHand, levelDiff, null);
+            foreach (var row in rows.Where(r => r.Name.StartsWith("Seal of ", StringComparison.Ordinal)))
+                if (seals.FirstOrDefault(s => s.Name == row.Name) is { } seal)
+                    result[row.Name] = new Expectation(seal.PerSecond, true, 0, 100, false, $"{seal.Name} {seal.Rank}, {seal.How}");
+        }
+
         var spellRows = rows.Where(r => !r.Melee && !r.Ranged && r.Casts > 0).ToList();
         if (spellRows.Count == 0) return result;
         var found = _calcData.GetCalcSpellsFor(spellRows.Where(r => r.SpellId > 0).Select(r => r.SpellId).ToList(),

@@ -26,7 +26,7 @@ public static class WeaponEngine
         var speed = item.DelayMs / 1000.0;
         var power = ranged ? sheet.RangedAttackPower : sheet.AttackPower;
         var factor = offHand ? 0.5 : 1.0;
-        var avg = ((item.DamageMin + item.DamageMax) / 2 + power / 14 * speed) * factor;
+        var avg = ((item.DamageMin + item.DamageMax) / 2 + power / 14 * speed) * factor * (1 + sheet.DamagePctFor(0) / 100);
         var miss = Math.Max(0, baseMiss + (dualWield && !ranged ? 19 : 0) - sheet.MeleeHit);
         var crit = Math.Clamp(sheet.MeleeCrit, 0, 100 - miss);
         return new SwingInfo(avg, crit, miss, avg * ((100 - miss - crit) / 100 + crit / 100 * 2));
@@ -56,7 +56,7 @@ public static class WeaponEngine
             var speed = item.DelayMs / 1000.0;
             var power = weapon.Ranged ? sheet.RangedAttackPower : sheet.AttackPower;
             var bonus = power / 14 * speed;
-            var factor = weapon.OffHand ? 0.5 : 1.0;
+            var factor = (weapon.OffHand ? 0.5 : 1.0) * (1 + sheet.DamagePctFor(0) / 100);
             var min = (item.DamageMin + bonus) * factor;
             var max = (item.DamageMax + bonus) * factor;
             var avg = (min + max) / 2;

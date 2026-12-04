@@ -471,6 +471,12 @@ public partial class MainViewModel
         WeaponLines.Clear();
         foreach (var row in SheetRow.FromLines(WeaponEngine.Compute(weapons, _sheet, _effects, procs, TargetLevelDiff)))
             WeaponLines.Add(row);
+        // Paladin seals: holy damage on your hits.
+        var sealLines = SealEngine.Seals(_calcData, cls.Id, CalcLevel, _sheet, _talentSpells, _calcMainHand, TargetLevelDiff, KnownSpellIds(cls.Id))
+            .Select(s => new StatLine("Seals: holy damage on your hits", $"{s.Name}{(s.Rank.Length > 0 ? $" ({s.Rank})" : "")}",
+                $"{Math.Round(s.PerProc):0} a hit, {s.How}: {s.PerSecond.ToString("0.0", CultureInfo.InvariantCulture)} DPS"))
+            .ToList();
+        foreach (var row in SheetRow.FromLines(sealLines)) WeaponLines.Add(row);
         HasWeapons = WeaponLines.Count > 0;
         foreach (var note in _sheet.Notes) CalcNotes.Add(note);
         if (_castTalents.Count > 0)

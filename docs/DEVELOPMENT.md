@@ -91,6 +91,14 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
 - **Power from a stat** (`StatEngine`): talent auras 174 (spell damage, misc0 schools, misc1 stat), 175 (healing),
   212 / 268 / 598 (ranged / melee attack power; misc0 stat) are added once the stats are known, at the talent's
   rank value (`talent_points`: Champion of the Light 12% of Intellect per rank, Mental Quickness, Mental Dexterity).
+- **Proc buffs** (`StatEngine`): a talent proc (aura 42, or 231 "with value" at the talent's rank) that triggers a
+  damage % aura (79 on you, 270 on the target) counts as always up at the trigger's max stacks (Vengeance 3/3: 5 x 3%
+  Physical and Holy), with a note. Physical damage % (`Stat.PhysicalDamagePct`) applies to white hits and strikes.
+- **Seals** (`SealEngine`): holy damage on your hits per seal you know: a proc trigger (aura 42, Seal of Command)
+  at 7 a minute (Classic PPM, not in the data) priced by `DamageEngine`; a dummy with a damage trigger (Seal of
+  Fury) on every landed swing; Seal of Righteousness by the Classic formula (approximate). Shown in the Calculator's
+  weapon section, priced per second for a fight's seal row, and cast in the sim (group `Seal`, recast when it runs
+  out; a judgement `Requires` its seal).
 - **Set bonuses** (`CalcDataService.GetSetBonuses`, `ActiveSetBonus.AsTalent`): the bonuses your worn pieces turn on
   are added to the talent spells (Calculator and Fights), so stat auras land on the sheet and spell modifiers
   (107/108) in `DamageEngine`. Procs and triggers (auras 4, 23, 42, 109) are listed as not counted yet. For damage, a spell whose

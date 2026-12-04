@@ -8,6 +8,10 @@ public sealed record SimSpell(string Name, string Source, double Amount, double 
 {
     /// <summary>Spells pressed with the same button share its cooldown (a seal's judgements: one seal at a time).</summary>
     public string Group { get; init; } = Name;
+    /// <summary>Castable only while this seal is on (a seal's judgement).</summary>
+    public string? Requires { get; init; }
+    /// <summary>Seals share one slot: casting one replaces the other.</summary>
+    public const string SealGroup = "Seal";
     /// <summary>What it does per second it keeps you busy: the order the rotation picks spells in.</summary>
     public double PerBusySecond => Amount / Math.Max(0.5, BusyMs / 1000);
 }
@@ -48,6 +52,7 @@ public static class SimEngine
         double? oom = null;
         var regen = mp5 / 5;
         var guard = 0;
+        string? seal = null;
         while (t < seconds - Epsilon && guard++ < 100_000)
         {
             SimSpell? pick = null;
@@ -55,6 +60,7 @@ public static class SimEngine
             foreach (var s in order)
             {
                 if (ready[s.Group] > t + Epsilon) continue;
+                if (s.Requires is not null && s.Requires != seal) continue;
                 if (t + s.CastMs / 1000 > seconds + Epsilon) continue; // wouldn't land in time
                 if (limitMana && s.Cost > mana + Epsilon) { waitingOnMana = true; continue; }
                 pick = s;
@@ -78,6 +84,7 @@ public static class SimEngine
             var have = totals[pick.Name];
             totals[pick.Name] = (have.Casts + 1, have.Amount + pick.Amount * share);
             casts.Add((t, pick.Name));
+            if (pick.Group == SimSpell.SealGroup) seal = pick.Name;
             mana -= pick.Cost;
             used += pick.Cost;
             if (mana < -Epsilon && oom is null) oom = t; // with the limit off: when you'd have run out
@@ -120,6 +127,22 @@ public static class SimEngine
         var pressed = data.GetCastSpells(classId, level);
         var pressedIds = pressed.Select(p => p.Id).ToHashSet();
         var effects = data.GetEffects(all.Select(s => s.Id).Concat(talents.Select(t => t.SpellId)).ToList());
+        // Paladin seals: cast (every 30 s) for their holy damage on your hits; a judgement needs its seal on.
+        var seals = healing ? [] : SealEngine.Seals(data, classId, level, sheet, talents, mainHand, levelDiff, knownIds);
+        foreach (var s in seals)
+        {
+            if (turnedOff.Contains(s.Name))
+            {
+                skipped.Add(new SimSkipped(s.Name, "turned off", true));
+                continue;
+            }
+            var lasts = s.DurationMs > 0 ? s.DurationMs : 30000;
+            spells.Add(new SimSpell(s.Name, $"{(s.Rank.Length > 0 ? s.Rank + ", " : "")}{Math.Round(s.PerProc):0} holy a hit, {s.How}",
+                s.PerSecond * lasts / 1000, 0, s.GcdMs > 0 ? s.GcdMs : 1500, lasts, lasts, s.Cost)
+            {
+                Group = SimSpell.SealGroup,
+            });
+        }
 
         foreach (var group in all.GroupBy(s => s.Name))
         {
@@ -129,7 +152,9 @@ public static class SimEngine
             var bookRanks = known?.GetValueOrDefault(bookName);
             if (name.StartsWith("Seal of ", StringComparison.Ordinal))
             {
-                skipped.Add(new SimSkipped(name, "a seal: its damage comes with your hits (not counted yet); its judgement is a spell of its own", false));
+                // Seals with damage on hit are above; the rest need a main-hand weapon or don't hit.
+                if (healing || seals.Any(s => s.Name == name)) continue;
+                skipped.Add(new SimSkipped(name, mainHand is null ? "a seal: needs a main-hand weapon for its damage on hit" : "a seal without damage on hit", false));
                 continue;
             }
 
@@ -165,6 +190,8 @@ public static class SimEngine
                 var candidate = new SimSpell(name, source, amount * ticks, castMs, busyMs, Cooldown(press), spreadMs, cost)
                 {
                     Group = press.Name,
+                    // A seal's judgement goes off only while that seal is on (when the sim casts seals).
+                    Requires = name.StartsWith("Judgement of ", StringComparison.Ordinal) && seals.Any(s => s.Name == bookName) ? bookName : null,
                 };
                 // Your very spell (its id, or the one you press at that rank, is in your spellbook) beats a same-rank
                 // version from the game data (a rune's Exorcism hits any target; yours only Undead and Demons).

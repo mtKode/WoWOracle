@@ -124,6 +124,12 @@ public sealed class CharacterSheet
 /// <summary>Builds the character sheet: naked base + gear + talents + buffs, then Classic conversions.</summary>
 public static class StatEngine
 {
+    private static string SchoolNames(int mask)
+    {
+        string[] names = ["Physical", "Holy", "Fire", "Nature", "Frost", "Shadow", "Arcane"];
+        return mask == 127 ? "all" : string.Join(" and ", Enumerable.Range(0, 7).Where(i => (mask & (1 << i)) != 0).Select(i => names[i]));
+    }
+
     public static CharacterSheet Compute(CharacterInput input)
     {
         var gear = new StatBag();
@@ -154,6 +160,21 @@ public static class StatEngine
             foreach (var e in input.Effects.GetValueOrDefault(talent.SpellId) ?? new List<EffectRow>())
             {
                 if (e.Effect != 6 || e.Aura is 107 or 108) continue;
+                // A proc that puts a damage buff on you, or a debuff on the target (Vengeance: +3% Physical and Holy
+                // damage a stack after a crit, 5 stacks; Shadow Weaving): counted as up at full stacks (potential).
+                if (e.Aura is 42 or 231 && e.TriggerSpell > 0)
+                {
+                    foreach (var t in input.Effects.GetValueOrDefault(e.TriggerSpell) ?? [])
+                    {
+                        if (t.Effect != 6 || t.Aura is not (79 or 270)) continue;
+                        var stacks = Math.Max(1, t.SpellMaxStacks);
+                        var per = e.Aura == 231 ? talent.Amount(e) : t.BasePoints;
+                        talents.AddAura(79, t.Misc0, per * stacks);
+                        notes.Add($"{talent.Source}: counted as always up{(stacks > 1 ? $" at {stacks} stacks" : "")}, " +
+                                  $"+{(per * stacks).ToString("0.#", CultureInfo.InvariantCulture)}% {SchoolNames(t.Misc0)} damage.");
+                    }
+                    continue;
+                }
                 if (e.Aura is 174 or 175 or 212 or 268 or 598)
                 {
                     // 174 spell damage (misc0 schools, misc1 stat); 175 healing, 212 ranged and 268 / 598 melee attack

@@ -12,7 +12,7 @@ public enum Stat
     CritRating, HitRating, HasteRating, DefenseRating, DodgeRating, ParryRating, BlockRating, BlockValue,
     FireResist, FrostResist, NatureResist, ShadowResist, ArcaneResist, HolyResist,
     // Per-school extras from talents/buffs: % damage done and +% crit for one school.
-    FireDamagePct, FrostDamagePct, ArcaneDamagePct, ShadowDamagePct, NatureDamagePct, HolyDamagePct,
+    FireDamagePct, FrostDamagePct, ArcaneDamagePct, ShadowDamagePct, NatureDamagePct, HolyDamagePct, PhysicalDamagePct,
     FireCritPct, FrostCritPct, ArcaneCritPct, ShadowCritPct, NatureCritPct, HolyCritPct,
 }
 
@@ -48,8 +48,8 @@ public sealed class StatBag
 
     public static Stat? SchoolDamagePct(int school) => school switch
     {
-        1 => Stat.HolyDamagePct, 2 => Stat.FireDamagePct, 3 => Stat.NatureDamagePct, 4 => Stat.FrostDamagePct,
-        5 => Stat.ShadowDamagePct, 6 => Stat.ArcaneDamagePct, _ => null,
+        0 => Stat.PhysicalDamagePct, 1 => Stat.HolyDamagePct, 2 => Stat.FireDamagePct, 3 => Stat.NatureDamagePct,
+        4 => Stat.FrostDamagePct, 5 => Stat.ShadowDamagePct, 6 => Stat.ArcaneDamagePct, _ => null,
     };
 
     public static Stat? SchoolCritPct(int school) => school switch
