@@ -139,6 +139,15 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
+## 5s. Gear set compare and saved sets (app 1.2.10)
+- [ ] Calculator → Sim → **Add a gear set**: the calculator's set comes first; add up to three, then the button hides.
+      Each column has a picker and ✕; the picks stay after a restart.
+- [ ] Rows: per second at 15 s and 1 min, "Against the first", stats, and "Worth of a point" with the best stat
+      at (1.00). Healing mode shows healing, Intellect and spell crit instead.
+- [ ] Changing talents, buffs or the target reruns it without freezing the window.
+- [ ] Gear → **Saved sets**: all gear sets and talent sets (every class). Deleting an imported character's gear set
+      also deletes its talent set; deleting a class's last talent set leaves an empty "Main".
+
 ## 5r. Seals and proc talents (app 1.2.9)
 - [ ] Paladin with a main-hand weapon: Calculator weapons list "Seals: holy damage on your hits" (Command, Righteousness,
       Fury with per hit and DPS). With Vengeance the notes say "counted as always up at 5 stacks".

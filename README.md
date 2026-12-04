@@ -80,7 +80,9 @@ what came in, in **Oracle's Chronicle** (the scroll at the bottom left).
 | `/oracle debug` | Prints what the client supports; handy for bug reports |
 
 To bring in someone else's character: inspect them, click **Oracle**, press Ctrl+C, then in the app go to
-**Gear → Import character** and paste. You get a gear set and a talent set named after them.
+**Gear → Import character** and paste. You get a gear set and a talent set named after them. **Gear → Saved sets**
+lists every gear set and every class's talent sets, to delete the ones you're done with (deleting a gear set also
+deletes the talent set with the same name, unless you untick that).
 
 ## Searching
 
@@ -181,6 +183,10 @@ also holds spells WoW Forever doesn't use) at the ranks you know, and a seal's j
 spells for a low-health or Undead target. Untick spells you don't use.
 Mana isn't counted unless you tick *Count mana* (it still says when you'd run out). It's what the character could do,
 not what a fight gives: *Fights* shows where the calculator's numbers are off.
+**Compare gear sets** (in the Sim, *Add a gear set*, up to three): your saved sets side by side with the same class,
+race, level, talents and buffs (each with its own set bonuses): per second over 15 s and a minute, against the first,
+the stats that matter, and what a point of each stat is worth (Strength, Agility, Intellect, attack power, spell
+damage, 1% crit and hit; for healing, healing power, Intellect and crit), next to the set's best stat a point.
 
 **Fights** (the tab next to *Sim*): the fights the addon recorded, each replayed through the calculator with
 the gear, talents and buffs you had, for the same casts. Next to each other: the game's damage and the calculator's,

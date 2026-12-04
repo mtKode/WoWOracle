@@ -91,19 +91,22 @@ public partial class MainViewModel
     }
 
     /// <summary>White damage per second: both hands (or the ranged weapon for hunters), crits and misses in.</summary>
-    private (double PerSecond, string Source) SimWhite(int classId)
+    private (double PerSecond, string Source) SimWhite(int classId) =>
+        _sheet is null ? (0, "") : SimWhite(classId, _sheet, _calcMainHand, _calcOffHand, _calcRanged);
+
+    private (double PerSecond, string Source) SimWhite(int classId, CharacterSheet sheet, GearItem? mainHand, GearItem? offHand, GearItem? rangedWeapon)
     {
-        if (_sheet is null || SimHealing) return (0, "");
+        if (SimHealing) return (0, "");
         var weapons = classId == 3
-            ? new[] { (_calcRanged, false, true) }
-            : new[] { (_calcMainHand, false, false), (_calcOffHand, true, false) };
-        var dual = _calcMainHand is { IsWeapon: true } && _calcOffHand is { IsWeapon: true };
+            ? new[] { (rangedWeapon, false, true) }
+            : new[] { (mainHand, false, false), (offHand, true, false) };
+        var dual = mainHand is { IsWeapon: true } && offHand is { IsWeapon: true };
         double perSecond = 0;
         var names = new List<string>();
-        foreach (var (weapon, offHand, ranged) in weapons)
+        foreach (var (weapon, isOff, ranged) in weapons)
         {
             if (weapon is not { IsWeapon: true }) continue;
-            perSecond += WeaponEngine.Swing(weapon, _sheet, offHand, ranged, dual, TargetLevelDiff).Expected / (weapon.DelayMs / 1000.0);
+            perSecond += WeaponEngine.Swing(weapon, sheet, isOff, ranged, dual, TargetLevelDiff).Expected / (weapon.DelayMs / 1000.0);
             names.Add(weapon.Name);
         }
         return (perSecond, string.Join(" + ", names));
@@ -127,6 +130,7 @@ public partial class MainViewModel
         if (_calcData is null || _sheet is null || CalcClass is not { } cls)
         {
             SimTitle = "Pick a class and race.";
+            RunSimCompare();
             return;
         }
         try
@@ -138,6 +142,7 @@ public partial class MainViewModel
             SimNotes.Add("Couldn't run the sim: " + ex.Message);
             Log("Sim failed: " + ex, "warn");
         }
+        RunSimCompare();
     }
 
     private void RunSimCore(int classId)

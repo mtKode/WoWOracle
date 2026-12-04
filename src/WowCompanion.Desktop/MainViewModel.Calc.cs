@@ -24,6 +24,8 @@ public partial class MainViewModel
     private List<CalcSpell> _allCalcSpells = [];
     private CharacterSheet? _sheet;
     private List<TalentSpell> _talentSpells = [];
+    /// <summary>The calculator's talents without set bonuses (the sim's gear set comparison adds each set's own).</summary>
+    private List<TalentSpell> _baseTalentSpells = [];
     private List<string> _castTalents = [];
     private Dictionary<int, List<EffectRow>> _effects = new();
     private List<GearItem> _calcGear = [];
@@ -261,6 +263,7 @@ public partial class MainViewModel
         foreach (var set in GearSets) CalcGearChoices.Add(set);
         CalcGearSet = CalcGearChoices.FirstOrDefault(s => s.Id == wanted) ?? NoGear;
         _loadingCalc = was;
+        SyncSimCompareSlots();
         // The addon just updated the set the calculator uses (a level up): follow it.
         if (!was && _characterLoaded && FollowGameCharacter(CalcGearSet)) RefreshCalcTalentSets();
     }
@@ -362,7 +365,9 @@ public partial class MainViewModel
     /// The character sheet. Naked stats: what you typed wins; blanks come from base stats recorded in game (the
     /// addon, per class, race and level), and only then from the estimate.
     /// </summary>
-    private CharacterSheet SheetFor(int classId, int raceId, double?[] naked)
+    private CharacterSheet SheetFor(int classId, int raceId, double?[] naked, IReadOnlyList<GearItem>? gear = null,
+        IReadOnlyList<TalentSpell>? talents = null, IReadOnlyDictionary<int, List<EffectRow>>? effects = null,
+        IEnumerable<Buff>? extra = null, IReadOnlyList<Buff>? buffs = null)
     {
         BaseStatsLookup? fromGame = null;
         if (naked.Any(v => v is null))
@@ -379,10 +384,10 @@ public partial class MainViewModel
             RaceId = raceId,
             Level = CalcLevel,
             NakedStats = filled,
-            Gear = _calcGear,
-            Talents = _talentSpells,
-            Buffs = BuffToggles.Where(b => b.IsOn).Select(b => b.Buff).ToList(),
-            Effects = _effects,
+            Gear = gear ?? _calcGear,
+            Talents = talents ?? _talentSpells,
+            Buffs = (buffs ?? BuffToggles.Where(b => b.IsOn).Select(b => b.Buff).ToList()).Concat(extra ?? []).ToList(),
+            Effects = effects ?? _effects,
         });
         if (fromGame is not null) sheet.Notes.Add($"Naked stats {fromGame.Source}.");
         return sheet;
@@ -437,6 +442,7 @@ public partial class MainViewModel
 
         string points;
         (_talentSpells, points) = TalentSpellsFor(cls.Id, SelectedCalcTalentSet);
+        _baseTalentSpells = _talentSpells;
         CalcTalentLine = _talentSpells.Count > 0
             ? $"Talents {points} ({SelectedCalcTalentSet?.Name ?? "active set"})"
             : "No talents picked in this talent set (Talents page)";

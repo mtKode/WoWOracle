@@ -74,6 +74,13 @@ Everything lives in `%LOCALAPPDATA%\WowCompanion`:
   ("id map x y", ~1.5 MB; the zip is deleted). CMaNGOS lacks most high-level Eastern Kingdoms nodes (no Rich Thorium
   in the Eastern Plaguelands); `ImportGatherNodes` takes VMaNGOS's spots first and adds a CMaNGOS spot only where
   VMaNGOS has none of that node within a map unit (game data schema 37).
+- **Sim gear compare** (`MainViewModel.SimCompare.cs`): up to three saved sets (setting `sim_compare`), each built
+  like `Recalculate` does (`SetGearBySlot`, set bonuses on top of the calculator's talents, `SheetFor` with the
+  gear, talents and effects passed in) and simmed at 15 s and 1 min. Stat weights: the same set with a probe `Buff`
+  (+10 of a stat, +20 attack power, +1% crit or hit) simmed again, the gain divided by the size. It runs on a
+  background thread (inputs read first, a version number drops stale results); about 45 ms a sim.
+- **Saved sets** (`MainViewModel.SavedSets.cs`, Gear page): every gear set and every class's talent sets with Delete.
+  A class with no talent set left gets an empty "Main" (`EnsureActive`).
 - **Sim** (`SimEngine.cs`, `MainViewModel.Sim.cs`, Calculator page): `SimEngine.Build` takes the class's damage
   (or heal) spells (`GetCalcSpells`), per name the best rank priced by `DamageEngine`, with cast time, cooldown
   (`max(cooldown_ms, category_cooldown_ms)`), global cooldown and cost from the spell you press (`GetCastSpells`:

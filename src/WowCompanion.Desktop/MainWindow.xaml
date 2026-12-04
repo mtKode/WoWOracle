@@ -2204,6 +2204,9 @@
                             <Button Content="Import character" Style="{StaticResource PillButton}" Margin="14,0,0,0"
                                     ToolTip="Paste what the WoWOracle addon copied in game (you or an inspected player)"
                                     Command="{Binding ToggleCharacterImportCommand}" />
+                            <Button Content="Saved sets" Style="{StaticResource PillButton}" Margin="6,0,0,0"
+                                    ToolTip="All your gear sets and talent sets (every class) in one list, to delete old ones"
+                                    Command="{Binding ToggleSavedSetsCommand}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                                     Visibility="{Binding HasGearSet, Converter={StaticResource BoolToVis}}">
@@ -2219,6 +2222,46 @@
                             <TextBlock Text="Gear sets are just items. Class, race and level are set in the Calculator."
                                        FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
                         </StackPanel>
+
+                        <!-- Every saved gear set and talent set, to delete old ones -->
+                        <Border Margin="0,10,0,0" Padding="10,8" CornerRadius="3" Background="{StaticResource PanelRaised}"
+                                BorderBrush="{StaticResource Edge}" BorderThickness="1"
+                                Visibility="{Binding IsSavedSetsOpen, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Close" Style="{StaticResource PillButton}" Command="{Binding ToggleSavedSetsCommand}" />
+                                    <TextBlock Text="Saved sets" FontSize="14" Foreground="{StaticResource Gold}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Imports make a gear set and a talent set named after the character. Your own character's set comes back on the next sync; a class left with no talent set gets an empty Main."
+                                           FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,2,0,4" />
+                                <CheckBox IsChecked="{Binding DeleteMatchingTalents}" Content="Deleting a gear set also deletes talent sets with the same name"
+                                          Foreground="{StaticResource Parchment}" Margin="0,0,0,6" />
+                                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SavedSets}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,1,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="70" />
+                                                        <ColumnDefinition Width="260" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" Foreground="{StaticResource Parchment}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Dim}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="3" Content="Delete" Style="{StaticResource PillButton}" Padding="8,0"
+                                                            Command="{Binding DataContext.DeleteSavedSetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Import a character copied in game with the WoWOracle addon -->
                         <Border Margin="0,10,0,0" Padding="10,8" CornerRadius="3" Background="{StaticResource PanelRaised}"
@@ -3413,6 +3456,62 @@
                                                 <TextBlock Grid.Column="3" Text="{Binding Minute}" FontSize="13" Foreground="{StaticResource Parchment}" />
                                                 <TextBlock Grid.Column="4" Text="{Binding Long}" FontSize="13" Foreground="{StaticResource Parchment}" />
                                             </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Up to three saved gear sets side by side, with each stat's worth a point -->
+                                <DockPanel Margin="0,14,0,2">
+                                    <Button DockPanel.Dock="Right" Content="Add a gear set" Style="{StaticResource PillButton}" Padding="8,1"
+                                            Command="{Binding AddSimCompareCommand}"
+                                            Visibility="{Binding CanAddSimCompare, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="Compare up to three saved gear sets: same class, race, level, talents and buffs" />
+                                    <TextBlock Text="Compare gear sets" FontSize="12" Foreground="{StaticResource Gold}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ItemsControl ItemsSource="{Binding SimCompareSlots}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="190,0,0,4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Width="150">
+                                                <ComboBox Width="118" DisplayMemberPath="Name" SelectedItem="{Binding Set}"
+                                                          ItemsSource="{Binding DataContext.GearSets, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                <Button Content="✕" Style="{StaticResource PillButton}" Padding="5,0" Margin="3,0,0,0"
+                                                        Command="{Binding RemoveCommand}" ToolTip="Take it out of the comparison" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Pick up to three of your saved gear sets to sim them side by side, with what a point of each stat is worth."
+                                           FontSize="12" Foreground="{StaticResource Dim}" TextWrapping="Wrap"
+                                           Visibility="{Binding NoSimCompare, Converter={StaticResource BoolToVis}}" />
+                                <ItemsControl ItemsSource="{Binding SimCompareRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,1,0,0" ToolTip="{Binding Tip}" Background="Transparent">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="190" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="150" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="Label" Text="{Binding Label}" FontSize="13" Foreground="{StaticResource Dim}" TextWrapping="Wrap" />
+                                                <TextBlock x:Name="A" Grid.Column="1" Text="{Binding A}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="B" Grid.Column="2" Text="{Binding B}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="C" Grid.Column="3" Text="{Binding C}" FontSize="13" Foreground="{StaticResource Parchment}" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                                    <Setter TargetName="Label" Property="Foreground" Value="{StaticResource Gold}" />
+                                                    <Setter TargetName="Label" Property="Margin" Value="0,6,0,0" />
+                                                    <Setter TargetName="A" Property="Foreground" Value="{StaticResource Dim}" />
+                                                    <Setter TargetName="B" Property="Foreground" Value="{StaticResource Dim}" />
+                                                    <Setter TargetName="C" Property="Foreground" Value="{StaticResource Dim}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
