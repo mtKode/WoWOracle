@@ -60,6 +60,38 @@ public sealed class EnchantService(string databasePath)
         catch (SqliteException) { return []; }
     }
 
+    /// <summary>
+    /// By spell id: the enchant it puts on an item, short ("+12 Spell Power", "Crusader"), and the spell's description
+    /// (what it does in full, procs included).
+    /// </summary>
+    public Dictionary<int, (string Text, string Description)> TextBySpell(IReadOnlyCollection<int> spellIds)
+    {
+        var result = new Dictionary<int, (string Text, string Description)>();
+        if (spellIds.Count == 0) return result;
+        try
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            var names = new List<string>();
+            var i = 0;
+            foreach (var id in spellIds.Distinct())
+            {
+                var name = "$s" + i++;
+                names.Add(name);
+                command.Parameters.AddWithValue(name, id);
+            }
+            command.CommandText =
+                "SELECT o.spell_id, MIN(e.name), COALESCE(MIN(s.description), '') FROM enchant_options o " +
+                "JOIN enchants e ON e.id = o.enchant_id LEFT JOIN spells s ON s.id = o.spell_id " +
+                $"WHERE o.spell_id IN ({string.Join(",", names)}) GROUP BY o.spell_id";
+            using var r = command.ExecuteReader();
+            while (r.Read())
+                if (!r.IsDBNull(1) && r.GetString(1).Length > 0) result[r.GetInt32(0)] = (r.GetString(1), r.GetString(2));
+        }
+        catch (SqliteException) { }
+        return result;
+    }
+
     public EnchantInfo? Get(int enchantId)
     {
         if (enchantId <= 0) return null;

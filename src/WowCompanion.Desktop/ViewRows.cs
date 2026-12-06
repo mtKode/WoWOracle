@@ -69,6 +69,9 @@ public sealed record RecipeRow(int SpellId, string Name, string Meta, string Rea
     public string ItemLine { get; init; } = "";
     public string StatLine { get; init; } = "";
     public string EffectLine { get; init; } = "";
+    /// <summary>Enchants: the spell's full description, on hover over the effect line (null: no tooltip).</summary>
+    public string? EffectTip { get; init; }
+    public bool HasInfo => !string.IsNullOrEmpty(EffectTip);
 
     private static (string Item, string Stats, string Effects) DescribeItem(RecipeSummary r)
     {

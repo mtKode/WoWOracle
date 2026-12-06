@@ -1456,7 +1456,7 @@
                                                  Foreground="{StaticResource Dim}" Margin="0,3,0,0" />
                                         <TextBox Style="{StaticResource CopyLine}" Text="{Binding StatLine, Mode=OneWay}" FontSize="13" Margin="0,1,0,0" />
                                         <TextBox Style="{StaticResource CopyLine}" Text="{Binding EffectLine, Mode=OneWay}" FontSize="12"
-                                                 Foreground="{StaticResource Green}" Margin="0,1,0,0" />
+                                                 Foreground="{StaticResource Green}" Margin="0,1,0,0" ToolTip="{Binding EffectTip}" />
                                         <!-- Reagents in their rarity colours -->
                                         <ItemsControl ItemsSource="{Binding ReagentChips}" Margin="0,3,0,0">
                                             <ItemsControl.ItemsPanel>
@@ -1481,6 +1481,26 @@
                                             <TextBlock Text="{Binding Green}" FontSize="12" Foreground="#40BF40" Margin="10,0,0,0" />
                                             <TextBlock Text="{Binding Grey}" FontSize="12" Foreground="#9D9D9D" Margin="10,0,0,0" />
                                         </StackPanel>
+                                        <!-- Click the recipe: what the enchant does, in full (the spell's description) -->
+                                        <Border Margin="0,6,0,2" Padding="8,5" CornerRadius="3" Background="{StaticResource PanelRaised}"
+                                                BorderBrush="{StaticResource Edge}" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True" />
+                                                                <Condition Binding="{Binding HasInfo}" Value="True" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBox Style="{StaticResource CopyText}" Text="{Binding EffectTip, Mode=OneWay}" FontSize="12"
+                                                     Foreground="{StaticResource Parchment}" TextWrapping="Wrap" />
+                                        </Border>
                                     </StackPanel>
                                 </DockPanel>
                                 <Button Grid.Column="1" Content="+ Craft list" Style="{StaticResource PillButton}"

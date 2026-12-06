@@ -176,6 +176,13 @@ public partial class MainWindow : FluentWindow
             if (SpellList.SelectedItem is { } item) SpellList.ScrollIntoView(item);
         };
 
+        // Recipes: a click anywhere on a row (its text is selectable) selects it, which opens its info below.
+        RecipeList.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (ItemsControl.ContainerFromElement(RecipeList, e.OriginalSource as DependencyObject) is ListBoxItem { IsSelected: false } row)
+                row.IsSelected = true;
+        };
+
         // Loot and upgrade lists: click opens the item, Shift+click adds it to gear, Ctrl+click queues its recipe.
         LootList.PreviewMouseLeftButtonUp += OnItemListClicked;
         LootFilterBox.PreviewKeyDown += OnLootFilterKeyDown;

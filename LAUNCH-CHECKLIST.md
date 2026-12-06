@@ -139,6 +139,11 @@ before launch).
       "vs an elite" when the client hides its name.
 - [ ] Seal casts aren't counted as casts of the seal's proc; Consecration counts its hits each second (8 a cast).
 
+## 5u. What an enchant gives (app 1.3.1)
+- [ ] Recipes → Enchanting: each enchant has a green line ("+12 Spell Power", "Spell Power +30", "Crusader").
+- [ ] Click a recipe (on its text too): a box below opens with the full description ("…heals for 75 to 125 and
+      increases Strength by 100 for 15 sec."); hovering the green line shows the same. Crafted items have no box.
+
 ## 5t. Upgrade list from search (app 1.3.0)
 - [ ] Search an item, Ctrl+Shift+Enter on it: a toast says it's on the set's upgrade list; Gear → Upgrade list shows
       it in its slot with its source (quest, drop, vendor).

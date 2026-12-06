@@ -422,7 +422,15 @@ public partial class MainViewModel(AppPaths paths, GameDataUpdater updater) : Ob
 
         var found = _recipes.Search(profession, RecipeFilter, limit, (RecipeSort)Math.Clamp(RecipeSortIndex, 0, 3));
         Recipes.Clear();
-        foreach (var recipe in found) Recipes.Add(RecipeRow.From(recipe));
+        // Enchants make no item: their line says what the enchant does instead.
+        var enchantText = _enchants?.TextBySpell(found.Where(r => r.CreatedItemId <= 0).Select(r => r.SpellId).ToList()) ?? [];
+        foreach (var recipe in found)
+        {
+            var row = RecipeRow.From(recipe);
+            if (enchantText.TryGetValue(recipe.SpellId, out var gives))
+                row = row with { EffectLine = gives.Text, EffectTip = gives.Description.Length > 0 ? gives.Description : null };
+            Recipes.Add(row);
+        }
 
         RecipeInfo = found.Count >= limit
             ? $"Showing the first {limit}. Pick a profession or type a filter to narrow it."
