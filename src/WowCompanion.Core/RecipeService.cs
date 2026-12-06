@@ -93,7 +93,12 @@ public sealed class RecipeService(string databasePath)
               AND ($pattern IS NULL
                    OR r.name LIKE $pattern ESCAPE '\'
                    OR EXISTS (SELECT 1 FROM recipe_reagents rr JOIN items ri ON ri.id = rr.item_id
-                              WHERE rr.spell_id = r.spell_id AND ri.name LIKE $pattern ESCAPE '\'))
+                              WHERE rr.spell_id = r.spell_id AND ri.name LIKE $pattern ESCAPE '\')
+                   -- enchants: what they give ("+12 Spell Power") and their description ("spell damage and healing")
+                   OR (r.created_item_id <= 0 AND (
+                       EXISTS (SELECT 1 FROM enchant_options eo JOIN enchants e ON e.id = eo.enchant_id
+                               WHERE eo.spell_id = r.spell_id AND e.name LIKE $pattern ESCAPE '\')
+                       OR EXISTS (SELECT 1 FROM spells s WHERE s.id = r.spell_id AND s.description LIKE $pattern ESCAPE '\'))))
             ORDER BY {{SortClause(sort)}}
             LIMIT $limit
             """;

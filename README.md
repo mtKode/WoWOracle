@@ -133,7 +133,7 @@ and the quest text. Hold **left Alt** over any item anywhere in the app to compa
 ### Recipes (Ctrl+2)
 All recipes of a profession with their reagents, what they make and the skill colours (orange, yellow, green,
 grey). With auction prices, each recipe also shows what one craft's mats cost (**Mats ≈ 72g 4s**), and the
-craft list shows it per recipe too. Filter by recipe or reagent name, sort, and press **+ Craft list** (or Ctrl+Enter) to queue one.
+craft list shows it per recipe too. Filter by recipe or reagent name (or what an enchant gives: *spell power*, *agility*), sort, and press **+ Craft list** (or Ctrl+Enter) to queue one.
 Enchants show what they give in green (**+12 Spell Power**, **Crusader**); click the recipe (or hover the green line)
 for the full description, procs included.
 

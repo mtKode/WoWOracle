@@ -143,6 +143,8 @@ before launch).
 - [ ] Recipes → Enchanting: each enchant has a green line ("+12 Spell Power", "Spell Power +30", "Crusader").
 - [ ] Click a recipe (on its text too): a box below opens with the full description ("…heals for 75 to 125 and
       increases Strength by 100 for 15 sec."); hovering the green line shows the same. Crafted items have no box.
+- [ ] (1.3.2) Enchanting, filter "spell power": 8 recipes (Spellblasting, Greater Spellpower, Grand Arcanist and
+      Sorcerer too, not just the 4 with it in the name); "spell damage" finds Winter's Might.
 
 ## 5t. Upgrade list from search (app 1.3.0)
 - [ ] Search an item, Ctrl+Shift+Enter on it: a toast says it's on the set's upgrade list; Gear → Upgrade list shows
